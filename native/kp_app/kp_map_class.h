@@ -6,8 +6,9 @@
  * e = 65537 over SHA-1 of the file before the tag and its upper-cased name). Only the Ladder, Tournament and Server
  * templates read the class (ValidateGameTemplate 0x45b700), and Battle.net's Create Game's map icons (0x44d190).
  *
- * The public key is Blizzard's: the 1.17 executable's 256 bytes at KP_MAP_KEY_VA, read from the player's install at
- * run time when a template first asks a map's class (kp_data_map_key), never committed. Without it (a repack or Remastered alone: the web, the phones; TODO in
+ * The public key is Blizzard's: the executable's 256 bytes at its build's KpDefsExecutable.map_key_va (1.17.0.1's
+ * 0x4eec90, 1.16.1's 0x5007d8: the same key), read from the player's install at run time when a template first asks a
+ * map's class (kp_data_map_key), never committed. Without it (a repack or Remastered alone: the web, the phones; TODO in
  * kp_data.c) every map's class is 0, an ordinary map's.
  */
 #ifndef KP_MAP_CLASS_H
@@ -22,7 +23,6 @@ extern "C" {
 
 #define KP_MAP_KEY_SIZE 256         /* the modulus's bytes, the least significant first (SBigFromBinary) */
 #define KP_MAP_KEY_EXPONENT 65537u  /* 0x4eed90 */
-#define KP_MAP_KEY_VA 0x4eec90u     /* the modulus in the 1.17 executable (its profile's SHA-256) */
 #define KP_SHA1_SIZE 20
 
 struct KpMpq;
@@ -30,9 +30,9 @@ struct KpMpq;
 /* SHA-1 (FIPS 180-1), the digest's bytes big-endian as the engine's 0x4beaa0 writes them */
 void kp_sha1(const void *data, size_t size, const void *more, size_t more_size, uint8_t digest[KP_SHA1_SIZE]);
 
-/* The modulus at KP_MAP_KEY_VA of a PE executable's bytes into key: 1, or 0 when no section holds it (any bytes: a
- * field that points past the file or wraps refuses it). */
-int kp_map_key_from_executable(const uint8_t *exe, size_t size, uint8_t key[KP_MAP_KEY_SIZE]);
+/* The modulus at va of a PE executable's bytes into key: 1, or 0 when no section holds it (any bytes: a field that
+ * points past the file or wraps refuses it). */
+int kp_map_key_from_executable(const uint8_t *exe, size_t size, uint32_t va, uint8_t key[KP_MAP_KEY_SIZE]);
 
 /* VerifyNgisSignature 0x49d460: whether data (a map file's bytes) ends in a strong signature valid under key for the
  * file's name: its path's last component (UTF-8) in the ANSI form the original hashes, windows-1252 when it has one,

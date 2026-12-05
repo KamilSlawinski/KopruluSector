@@ -1023,7 +1023,7 @@ int kp_flow_find_save(KpFlow *f, uint32_t id, KpNetGameSave *out)
 	return ok;
 }
 
-/* The maps' signature key, read from the 1.17 install's executable at its first need (kp_data_map_key; the reason
+/* The maps' signature key, read from the install's executable at its first need (kp_data_map_key; the reason
  * there is none said once), NULL without one. */
 static const uint8_t *map_key(KpFlow *f)
 {

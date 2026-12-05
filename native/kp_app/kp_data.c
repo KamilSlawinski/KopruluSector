@@ -57,13 +57,14 @@ int kp_data_build(KpData *d, KpRes *res, const KpUiFile *vector_fonts, int vecto
  * rest of the 1.17 data. */
 int kp_data_map_key(const KpData *d, uint8_t key[KP_MAP_KEY_SIZE], char *why, size_t why_size)
 {
+	const KpDefsExecutable *build = NULL;
 	size_t size = 0;
 	uint8_t *exe;
 	int found;
 	if (why_size) why[0] = 0;
-	if (!d->res || !(exe = kp_res_executable(d->res, &size, why, why_size))) return 0;
-	found = kp_map_key_from_executable(exe, size, key);
-	if (!found) snprintf(why, why_size, "the executable has no map key at 0x%x", (unsigned)KP_MAP_KEY_VA);
+	if (!d->res || !(exe = kp_res_executable(d->res, &size, &build, why, why_size))) return 0;
+	found = kp_map_key_from_executable(exe, size, build->map_key_va, key);
+	if (!found) snprintf(why, why_size, "the %s executable has no map key at 0x%x", build->version, (unsigned)build->map_key_va);
 	free(exe);
 	return found;
 }

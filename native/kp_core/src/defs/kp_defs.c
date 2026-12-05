@@ -24,6 +24,16 @@ const KpDefsProfile *kp_defs_profile(const char *id)
 	return NULL;
 }
 
+const KpDefsExecutable *kp_defs_executable(const KpDefsProfile *p, size_t size, const char *sha256)
+{
+	int k;
+	for (k = 0; sha256 && k < p->executable_count; k++) {
+		const KpDefsExecutable *e = &p->executables[k];
+		if (e->size == size && strcmp(e->sha256, sha256) == 0) return e;
+	}
+	return NULL;
+}
+
 const KpDefsTable *kp_defs_table(const KpDefsProfile *p, const char *fourcc)
 {
 	int lo = 0, hi = p->table_count;

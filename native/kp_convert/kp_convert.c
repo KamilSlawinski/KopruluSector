@@ -6,10 +6,10 @@
  *       reads every file of the input manifest through kp_res from the folders given (a repack, a 1.17 install, a
  *       StarCraft: Remastered install; kp_res_open's rules), reports each kind's statuses and time (a read includes
  *       kp_res's check: a file the simulation reads hashed, the rest by its size) and checks every exact or derived
- *       file to the byte against the manifest; a 1.17 install's StarCraft.exe by its SHA-256. The exit status is 1 when
- *       a file was refused, when an exact or derived file's bytes are not the manifest's, when a file of the core could
- *       not be read or a 1.17 install's core archives miss it (the game cannot start without it), or when the
- *       executable is not the profile's. A mission's sound or a track the install's archives hold but cannot give
+ *       file to the byte against the manifest; a classic install's StarCraft.exe by its SHA-256 (1.17.0.1's or 1.16.1's: the
+ *       profile's builds). The exit status is 1 when a file was refused, when an exact or derived file's bytes are not
+ *       the manifest's, when a file of the core could not be read or a classic install's core archives miss it (the game
+ *       cannot start without it), or when the executable is not a build of the profile's. A mission's sound or a track the install's archives hold but cannot give
  *       whole (a damaged copy: a disc copied with a bad read, issue #2) is reported: the game goes without it, as it
  *       does without one the CDs' archives miss. --res-log: the files read, their status and source.
  *   digests DIR --out PATH
@@ -20,8 +20,8 @@
  *       a file as kp_res reads it (an MPQ path, any case, '\' or '/'), or a StarCraft: Remastered install's own file
  *       by its CASC name ("locales/ruRU/Assets/rez/stat_txt.xml"), written to OUT
  *   icon DIR [--out generated]
- *       the game's icon for the product's bundles (kp_icon.h), from a 1.17 install's StarCraft.exe (the profile's, by
- *       its SHA-256): <out>/icon/ with icon-<size>.png, icon.ico, icon.icns and the ios/, web/ and android/res/ files
+ *       the game's icon for the product's bundles (kp_icon.h), from a classic install's StarCraft.exe (a build of the
+ *       profile's, by its SHA-256): <out>/icon/ with icon-<size>.png, icon.ico, icon.icns and the ios/, web/ and android/res/ files
  *   repack DIR [--out DIR] [--single] [--wav] [--res-log FILE] [--cache DIR] [--threads N] [--locales LIST] [--hd LIST]
  *           [--for android|ios|ios-sim|web]
  *       the koprulu*.mpq repack of an install (kp_repack.h): its groups into generated/repack, or with --single one
@@ -172,8 +172,10 @@ static KpRes *open_sources(const char *const *dirs, int count, int *shown)
 	return res;
 }
 
-/* An install's executable, checked against the profile's size and SHA-256: malloc'd bytes, or NULL with the reason. */
-static uint8_t *read_executable(const char *dir, const KpDefsProfile *p, size_t *size, char *err, size_t err_size)
+/* An install's executable, checked against the profile's builds (size and SHA-256): malloc'd bytes and the build in
+ * *build, or NULL with the reason. */
+static uint8_t *read_executable(const char *dir, const KpDefsProfile *p, size_t *size, const KpDefsExecutable **build,
+	char *err, size_t err_size)
 {
 	char path[PATH], hex[2 * KP_SHA256_SIZE + 1];
 	uint8_t digest[KP_SHA256_SIZE];
@@ -185,20 +187,23 @@ static uint8_t *read_executable(const char *dir, const KpDefsProfile *p, size_t 
 	}
 	kp_sha256(exe, *size, digest);
 	kp_sha256_hex(digest, hex);
-	if (*size != p->executable_size || strcmp(hex, p->executable_sha256) != 0) {
-		snprintf(err, err_size, "%s is not the profile's (%lu bytes, SHA-256 %s)", p->executable, (unsigned long)*size, hex);
+	if (!(*build = kp_defs_executable(p, *size, hex))) {
+		snprintf(err, err_size, "%s is not a build of the profile's executable (%lu bytes, SHA-256 %s)", p->executable,
+			(unsigned long)*size, hex);
 		free(exe);
 		return NULL;
 	}
 	return exe;
 }
 
-/* An install's executable checked (verify): 0, or -1 (reported). */
+/* An install's executable checked (verify): 0, or -1 (reported). Any build of the profile's passes: kp_res's log says
+ * which one it is when it is not the profile's own. */
 static int check_executable(const char *dir, const KpDefsProfile *p)
 {
 	char err[MESSAGE];
 	size_t size = 0;
-	uint8_t *exe = read_executable(dir, p, &size, err, sizeof err);
+	const KpDefsExecutable *build = NULL;
+	uint8_t *exe = read_executable(dir, p, &size, &build, err, sizeof err);
 	if (!exe) printf("%s\n", err);
 	free(exe);
 	return exe ? 0 : -1;
@@ -391,6 +396,7 @@ static int cmd_icon(int argc, char **argv)
 	char err[MESSAGE], path[PATH];
 	int i, count, files = 0, written;
 	size_t size = 0;
+	const KpDefsExecutable *build = NULL;
 	uint8_t *exe;
 	for (i = 0; i < argc; i++) {
 		if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) out = argv[++i];
@@ -398,7 +404,7 @@ static int cmd_icon(int argc, char **argv)
 		else dir = argv[i];
 	}
 	if (!dir) return -1;
-	if (!(exe = read_executable(dir, &kp_defs_bw_1_17_0_1, &size, err, sizeof err))) {
+	if (!(exe = read_executable(dir, &kp_defs_bw_1_17_0_1, &size, &build, err, sizeof err))) {
 		fprintf(stderr, "kp_convert: %s\n", err);
 		return 1;
 	}

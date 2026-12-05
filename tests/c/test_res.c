@@ -150,6 +150,7 @@ static const KpDefsArchive ARCHIVES[] = { { "A.mpq", 0, "core" }, { "B.mpq", 0, 
 typedef struct {
 	KpDefsProfile profile;
 	KpDefsInput files[5]; /* profile_init's three; a test may add more */
+	KpDefsExecutable executables[2]; /* none counted until a test names builds */
 	char log[4096];
 } Profile;
 
@@ -168,6 +169,7 @@ static void profile_init(KpT *T, Profile *p)
 	p->files[2].sha256 = hex_of(T, TWO, strlen(TWO));
 	p->profile.id = "test-1";
 	p->profile.executable = "Game.exe";
+	p->profile.executables = p->executables;
 	p->profile.archives = ARCHIVES;
 	p->profile.archive_count = 3;
 	p->profile.files = p->files;
@@ -1460,12 +1462,14 @@ static void map_certificate_takes_the_highest_kind(KpT *T)
 	kp_t_eq(T, kp_map_class(dir_path(T, d, "missing.scm"), key), 0, "no file");
 }
 
-/* The modulus at KP_MAP_KEY_VA through the executable's sections */
+/* The modulus at a build's address through the executable's sections (the profile's builds keep it elsewhere: 1.17.0.1's
+ * 0x4eec90, 1.16.1's 0x5007d8) */
 static void map_key_comes_from_the_executables_section(KpT *T)
 {
-	enum { PE = 0x40, OPTIONAL_SIZE = 0xe0, BASE = 0x400000, SECTION_VA = 0xee000, RAW = 0x200, RAW_SIZE = 0x1000 };
+	enum { PE = 0x40, OPTIONAL_SIZE = 0xe0, BASE = 0x400000, SECTION_VA = 0xee000, RAW = 0x200, RAW_SIZE = 0x1000,
+		KEY_VA = 0x4eec90 };
 	uint8_t exe[RAW + RAW_SIZE], key[KP_MAP_KEY_SIZE];
-	size_t at = RAW + (KP_MAP_KEY_VA - BASE - SECTION_VA), table = PE + 4 + 20 + OPTIONAL_SIZE;
+	size_t at = RAW + (KEY_VA - BASE - SECTION_VA), table = PE + 4 + 20 + OPTIONAL_SIZE;
 	int k;
 	memset(exe, 0, sizeof exe);
 	exe[0] = 'M';
@@ -1480,24 +1484,25 @@ static void map_key_comes_from_the_executables_section(KpT *T)
 	exe[table + 16 + 1] = RAW_SIZE >> 8;
 	exe[table + 20 + 1] = RAW >> 8;
 	for (k = 0; k < KP_MAP_KEY_SIZE; k++) exe[at + (size_t)k] = (uint8_t)(k + 1);
-	kp_t_ok(T, kp_map_key_from_executable(exe, sizeof exe, key), "found");
+	kp_t_ok(T, kp_map_key_from_executable(exe, sizeof exe, KEY_VA, key), "found");
 	kp_t_ok(T, key[0] == 1 && key[KP_MAP_KEY_SIZE - 1] == 0, "its bytes");
-	kp_t_ok(T, !kp_map_key_from_executable(exe, at + 100, key), "a file cut short");
+	kp_t_ok(T, !kp_map_key_from_executable(exe, at + 100, KEY_VA, key), "a file cut short");
 	exe[table + 16 + 1] = 0x0c; /* the section ends before the key's end */
-	kp_t_ok(T, !kp_map_key_from_executable(exe, sizeof exe, key), "outside the section");
+	kp_t_ok(T, !kp_map_key_from_executable(exe, sizeof exe, KEY_VA, key), "outside the section");
 	exe[table + 16 + 1] = RAW_SIZE >> 8;
 	exe[table + 20 + 3] = 0xff; /* raw bytes past 4 GB: no 32-bit size_t wraps the bounds (wasm32, armv7) */
-	kp_t_ok(T, !kp_map_key_from_executable(exe, sizeof exe, key), "a section's bytes past the file");
+	kp_t_ok(T, !kp_map_key_from_executable(exe, sizeof exe, KEY_VA, key), "a section's bytes past the file");
 	exe[table + 20 + 3] = 0;
-	kp_t_ok(T, kp_map_key_from_executable(exe, sizeof exe, key), "found again");
-	exe[PE + 24 + 28 + 2] = 0x50; /* an image base past KP_MAP_KEY_VA: no RVA */
-	kp_t_ok(T, !kp_map_key_from_executable(exe, sizeof exe, key), "an image base past the key");
+	kp_t_ok(T, kp_map_key_from_executable(exe, sizeof exe, KEY_VA, key), "found again");
+	kp_t_ok(T, !kp_map_key_from_executable(exe, sizeof exe, 0x5007d8, key), "another build's address holds no key here");
+	exe[PE + 24 + 28 + 2] = 0x50; /* an image base past the key's address: no RVA */
+	kp_t_ok(T, !kp_map_key_from_executable(exe, sizeof exe, KEY_VA, key), "an image base past the key");
 	exe[PE + 24 + 28 + 2] = BASE >> 16;
 	exe[0] = 'X';
-	kp_t_ok(T, !kp_map_key_from_executable(exe, sizeof exe, key), "no executable");
+	kp_t_ok(T, !kp_map_key_from_executable(exe, sizeof exe, KEY_VA, key), "no executable");
 }
 
-/* The 1.17 executable only from a 1.17 install, checked by the profile's size and digest */
+/* The executable only from a classic install, matched by size and digest to one of the profile's builds */
 static void res_executable_is_the_profiles(KpT *T)
 {
 	Profile p;
@@ -1507,19 +1512,100 @@ static void res_executable_is_the_profiles(KpT *T)
 	char err[512];
 	uint8_t *exe;
 	const char *dirs[1];
+	const KpDefsExecutable *build = NULL;
 	profile_init(T, &p);
 	d = test_install(T);
 	dirs[0] = d->dir;
 	r = open_res(T, &p, dirs, 1);
-	kp_t_ok(T, kp_res_executable(r, &size, err, sizeof err) == NULL && !err[0], "a profile without its digest: %s", err);
-	p.profile.executable_size = 2;
-	p.profile.executable_sha256 = hex_of(T, "MZ", 2);
-	exe = kp_res_executable(r, &size, err, sizeof err);
+	kp_t_ok(T, kp_res_executable(r, &size, &build, err, sizeof err) == NULL && !err[0], "a profile without builds: %s", err);
+	/* the profile's own build is not Game.exe's bytes, a second one is */
+	p.executables[0] = (KpDefsExecutable){ "2.0", 3, hex_of(T, "MZ!", 3), 0x1000 };
+	p.executables[1] = (KpDefsExecutable){ "1.0", 2, hex_of(T, "MZ", 2), 0x2000 };
+	p.profile.executable_count = 2;
+	exe = kp_res_executable(r, &size, &build, err, sizeof err);
 	kp_t_ok(T, exe != NULL && size == 2 && memcmp(exe, "MZ", 2) == 0, "Game.exe: %s", err);
+	kp_t_ok(T, build == &p.executables[1] && build->map_key_va == 0x2000, "the second build, not the first");
 	free(exe);
-	p.profile.executable_sha256 = hex_of(T, "MZ!", 3);
-	kp_t_ok(T, kp_res_executable(r, &size, err, sizeof err) == NULL && strstr(err, "is not the profile's") != NULL,
-		"another copy refused: %s", err);
+	p.executables[1].sha256 = hex_of(T, "MZ?", 3);
+	build = NULL;
+	kp_t_ok(T, kp_res_executable(r, &size, &build, err, sizeof err) == NULL && build == NULL
+		&& strstr(err, "is not a build of the profile's executable") != NULL, "another copy refused: %s", err);
+	p.profile.executable_count = 1;
+	p.executables[0].size = 2;
+	p.executables[0].sha256 = hex_of(T, "MZ", 2);
+	exe = kp_res_executable(r, &size, &build, err, sizeof err);
+	kp_t_ok(T, exe != NULL && build == &p.executables[0], "the profile's own build: %s", err);
+	free(exe);
+}
+
+/* kp_defs_executable: the build by size and digest, among the compiled profile's */
+static void defs_executable_finds_the_build(KpT *T)
+{
+	const KpDefsProfile *p = &kp_defs_bw_1_17_0_1;
+	int k, j;
+	kp_t_ok(T, p->executable_count >= 2, "1.17.0.1's and 1.16.1's");
+	for (k = 0; k < p->executable_count; k++) {
+		const KpDefsExecutable *e = &p->executables[k];
+		kp_t_ok(T, e->version[0] && e->map_key_va > 0x400000u && strlen(e->sha256) == 64, "build %d complete", k);
+		kp_t_ok(T, kp_defs_executable(p, e->size, e->sha256) == e, "%s by its digest", e->version);
+		kp_t_ok(T, kp_defs_executable(p, e->size + 1, e->sha256) == NULL, "%s: another size", e->version);
+		for (j = k + 1; j < p->executable_count; j++)
+			kp_t_ok(T, strcmp(e->sha256, p->executables[j].sha256) != 0, "builds %d and %d differ", k, j);
+	}
+	kp_t_ok(T, strcmp(p->executables[0].version, "1.17.0.1") == 0, "the profile's own build first");
+	kp_t_ok(T, kp_defs_executable(p, 2, "0000000000000000000000000000000000000000000000000000000000000000") == NULL, "unknown");
+	kp_t_ok(T, kp_defs_executable(p, p->executables[0].size, NULL) == NULL, "no digest");
+}
+
+/* A 1.16.1 install (its own StarCraft.exe, built in 2009; the archives hold the files the game reads as 1.17.0.1's do):
+ * known as a build of the profile's, its files exact, its executable's map key where the profile says */
+static void res_reads_a_1_16_1_install(KpT *T)
+{
+	KpRes *r = kp_t_install(T, "KP_TEST_ORIGINAL_1161");
+	const KpDefsProfile *p = kp_res_profile(r);
+	const KpDefsExecutable *build = NULL;
+	KpResStatus st;
+	size_t size = 0;
+	char err[1024];
+	uint8_t key[KP_MAP_KEY_SIZE], *b, *exe = kp_res_executable(r, &size, &build, err, sizeof err);
+	int k, inputs = 0, bad = 0;
+	kp_t_eq(T, kp_res_install(r), KP_RES_SOURCE_MPQ, "a classic install");
+	kp_t_ok(T, exe != NULL, "the executable: %s", err);
+	kp_t_defer(T, free, exe);
+	kp_t_ok(T, build != NULL && strcmp(build->version, "1.16.1") == 0, "the 1.16.1 build");
+	kp_t_ok(T, build != &p->executables[0], "not the profile's own");
+	kp_t_ok(T, kp_map_key_from_executable(exe, size, build->map_key_va, key), "the map key at its address");
+	b = kp_res_read(r, "arr\\units.dat", &size, &st, err, sizeof err);
+	kp_t_ok(T, b != NULL && st == KP_RES_EXACT && size == 19876, "units.dat: %s", err);
+	free(b);
+	/* every file of the core's manifest that its archives hold reads exact: the 1.16.1 archives are the manifest's */
+	for (k = 0; k < p->file_count; k++) {
+		b = kp_res_read(r, p->files[k].name, &size, &st, err, sizeof err);
+		inputs += b != NULL;
+		bad += st == KP_RES_DIFFERS || st == KP_RES_REFUSED;
+		free(b);
+	}
+	kp_t_ok(T, inputs > 3000 && bad == 0, "%d manifest files read, %d differing or refused", inputs, bad);
+}
+
+/* Blizzard's map signature modulus is the same bytes in both builds, at the addresses the profile names */
+static void map_key_is_the_same_in_both_builds(KpT *T)
+{
+	KpRes *a = kp_t_install(T, "KP_TEST_ORIGINAL"), *b = kp_t_install(T, "KP_TEST_ORIGINAL_1161");
+	const KpDefsExecutable *build_a = NULL, *build_b = NULL;
+	uint8_t key_a[KP_MAP_KEY_SIZE], key_b[KP_MAP_KEY_SIZE], *exe_a, *exe_b;
+	size_t size_a = 0, size_b = 0;
+	char err[1024];
+	exe_a = kp_res_executable(a, &size_a, &build_a, err, sizeof err);
+	kp_t_ok(T, exe_a != NULL, "1.17's executable: %s", err);
+	kp_t_defer(T, free, exe_a);
+	exe_b = kp_res_executable(b, &size_b, &build_b, err, sizeof err);
+	kp_t_ok(T, exe_b != NULL, "1.16.1's executable: %s", err);
+	kp_t_defer(T, free, exe_b);
+	kp_t_ok(T, build_a != build_b, "two builds");
+	kp_t_ok(T, kp_map_key_from_executable(exe_a, size_a, build_a->map_key_va, key_a)
+		&& kp_map_key_from_executable(exe_b, size_b, build_b->map_key_va, key_b), "both keys found");
+	kp_t_ok(T, memcmp(key_a, key_b, sizeof key_a) == 0, "the same modulus");
 }
 
 /* Every install map's class equals the original's (OpenMapArchiveWithCondition 0x469560 run in the emulator) */
@@ -1533,10 +1619,11 @@ static void map_classes_are_the_originals(KpT *T)
 	size_t size = 0;
 	char err[512];
 	int k, classed = 0;
-	uint8_t *exe = kp_res_executable(r, &size, err, sizeof err);
+	const KpDefsExecutable *build = NULL;
+	uint8_t *exe = kp_res_executable(r, &size, &build, err, sizeof err);
 	kp_t_ok(T, exe != NULL, "the executable: %s", err);
 	kp_t_defer(T, free, exe);
-	kp_t_ok(T, kp_map_key_from_executable(exe, size, key), "its key");
+	kp_t_ok(T, kp_map_key_from_executable(exe, size, build->map_key_va, key), "its key");
 	kp_t_ok(T, kp_json_len(maps) > 0, "the golden's maps");
 	for (k = 0; k < kp_json_len(maps); k++) {
 		char path[1024];
@@ -1584,6 +1671,9 @@ static const KpTest TESTS[] = {
 	{ "map_certificate_takes_the_highest_kind", map_certificate_takes_the_highest_kind, 0 },
 	{ "map_key_comes_from_the_executables_section", map_key_comes_from_the_executables_section, 0 },
 	{ "res_executable_is_the_profiles", res_executable_is_the_profiles, 0 },
+	{ "defs_executable_finds_the_build", defs_executable_finds_the_build, 0 },
 	{ "map_classes_are_the_originals", map_classes_are_the_originals, 0 },
+	{ "res_reads_a_1_16_1_install", res_reads_a_1_16_1_install, 0 },
+	{ "map_key_is_the_same_in_both_builds", map_key_is_the_same_in_both_builds, 0 },
 };
 KP_SUITE(kp_suite_res, "test_res", TESTS);

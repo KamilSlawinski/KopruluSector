@@ -701,6 +701,8 @@ static int open_mpq_install(KpRes *r, const char *dir, char *err, size_t err_siz
 	return 0;
 }
 
+static void say_executable_build(const KpRes *r);
+
 KpRes *kp_res_open(const char *const *dirs, int count, const KpResConfig *config, char *err, size_t err_size)
 {
 	KpRes *r = (KpRes *)calloc(1, sizeof *r);
@@ -737,6 +739,7 @@ KpRes *kp_res_open(const char *const *dirs, int count, const KpResConfig *config
 		}
 		r->install = kind;
 		snprintf(r->install_dir, sizeof r->install_dir, "%s", dir);
+		if (kind == KP_RES_SOURCE_MPQ) say_executable_build(r);
 		if (kind == KP_RES_SOURCE_CASC ? !(r->casc = kp_casc_open(dir, err, err_size)) : open_mpq_install(r, dir, err, err_size) != 0) {
 			kp_res_close(r);
 			return NULL;
@@ -786,24 +789,46 @@ KpResSourceKind kp_res_origin(const KpRes *r) { return r->repack_count > 0 ? r->
 int kp_res_repacks(const KpRes *r) { return r->repack_count; }
 const KpDefsProfile *kp_res_profile(const KpRes *r) { return r->profile; }
 
-uint8_t *kp_res_executable(KpRes *r, size_t *size, char *err, size_t err_size)
+/* The install's executable and the build of the profile's it is: malloc'd bytes and *build, or NULL with the reason in
+ * err (empty when the profile has no builds). */
+static uint8_t *read_executable(const KpRes *r, size_t *size, const KpDefsExecutable **build, char *err, size_t err_size)
 {
 	char path[KP_RES_PATH], hex[2 * KP_SHA256_SIZE + 1];
 	uint8_t digest[KP_SHA256_SIZE], *exe;
 	if (err_size) err[0] = 0;
-	if (r->install != KP_RES_SOURCE_MPQ || !r->profile->executable_sha256) return NULL;
+	if (r->profile->executable_count == 0) return NULL;
 	if (!find_file(r->install_dir, r->profile->executable, path, sizeof path) || !(exe = kp_read_file(path, size))) {
 		snprintf(err, err_size, "%s: no %s", r->install_dir, r->profile->executable);
 		return NULL;
 	}
 	kp_sha256(exe, *size, digest);
 	kp_sha256_hex(digest, hex);
-	if (*size != r->profile->executable_size || strcmp(hex, r->profile->executable_sha256) != 0) {
-		snprintf(err, err_size, "%s is not the profile's (%lu bytes, SHA-256 %s)", path, (unsigned long)*size, hex);
+	if (!(*build = kp_defs_executable(r->profile, *size, hex))) {
+		snprintf(err, err_size, "%s is not a build of the profile's executable (%lu bytes, SHA-256 %s)", path,
+			(unsigned long)*size, hex);
 		free(exe);
 		return NULL;
 	}
 	return exe;
+}
+
+uint8_t *kp_res_executable(KpRes *r, size_t *size, const KpDefsExecutable **build, char *err, size_t err_size)
+{
+	if (err_size) err[0] = 0;
+	if (r->install != KP_RES_SOURCE_MPQ) return NULL;
+	return read_executable(r, size, build, err, err_size);
+}
+
+/* Says which build an install's executable is when it is not the profile's own: the data is read the same (the
+ * profile's manifest holds for it), and the log is where a report of a game that does not start is read. */
+static void say_executable_build(const KpRes *r)
+{
+	char err[KP_RES_MESSAGE];
+	const KpDefsExecutable *build = NULL;
+	size_t size = 0;
+	uint8_t *exe = read_executable(r, &size, &build, err, sizeof err);
+	if (exe && build != r->profile->executables) say(r, "res: %s is the %s build: its data is the profile's", r->profile->executable, build->version);
+	free(exe);
 }
 
 /* --- reading --- */

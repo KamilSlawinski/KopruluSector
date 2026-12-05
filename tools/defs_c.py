@@ -378,11 +378,21 @@ def render_header() -> str:
         "\tuint32_t size;",
         "} KpDefsTable;",
         "",
+        "/* A build of the profile's executable: its size and SHA-256 (lower-case hexadecimal), and where it keeps Blizzard's",
+        " * map signature modulus (kp_map_class.h). The profile's own build is the first; the others are builds whose archives",
+        " * hold every file the game reads to the byte (docs/research/classic-1161.md). */",
+        "typedef struct {",
+        "\tconst char *version;",
+        "\tuint32_t size;",
+        "\tconst char *sha256;",
+        "\tuint32_t map_key_va;",
+        "} KpDefsExecutable;",
+        "",
         "typedef struct {",
         "\tconst char *id;",
-        "\tconst char *executable;",
-        "\tuint32_t executable_size;",
-        "\tconst char *executable_sha256; /* lower-case hexadecimal (kp_convert verify, icon) */",
+        "\tconst char *executable; /* the file's name in an install */",
+        "\tconst KpDefsExecutable *executables; /* its builds (kp_convert verify, icon) */",
+        "\tint executable_count;",
         "\tconst KpDefsArchive *archives;",
         "\tint archive_count;",
         "\t/* sorted by name (strcmp) */",
@@ -404,6 +414,8 @@ def render_header() -> str:
         "const KpDefsInput *kp_defs_input(const KpDefsProfile *p, const char *normalized);",
         "/* The profile's table of that fourcc, or NULL. */",
         "const KpDefsTable *kp_defs_table(const KpDefsProfile *p, const char *fourcc);",
+        "/* The build of the profile's executable of that size and SHA-256 (lower-case hexadecimal), or NULL: not one it knows. */",
+        "const KpDefsExecutable *kp_defs_executable(const KpDefsProfile *p, size_t size, const char *sha256);",
         "/* Whether a sorted list of normalized names holds a name. */",
         "int kp_defs_listed(const char *const *names, int count, const char *normalized);",
         "/* A compiled names table (tools/defs_c.py names_table: u16 count; per name u8 length, its bytes): its count, or -1 when t",
@@ -437,6 +449,14 @@ def render_profile(profile_id: str) -> str:
     lines += ["};", "", "static const char *const ABSENT[] = {"]
     lines += [f"\t{c_string(n)}," for n in absent]
     exe = profile["executable"]
+    builds = [exe] + profile.get("other_builds", [])
+    seen = set()
+    for b in builds:
+        if b["sha256"] in seen or not (b["map_key_va"].startswith("0x") and b["version"]):
+            raise ValueError(f"{profile_id}: executable build {b['version']!r} repeats a digest or lacks its fields")
+        seen.add(b["sha256"])
+    lines += ["};", "", "static const KpDefsExecutable EXECUTABLES[] = {"]
+    lines += [f"\t{{ {c_string(b['version'])}, {b['size']}u, {c_string(b['sha256'])}, {int(b['map_key_va'], 16):#x}u }}," for b in builds]
     lines += ["};", ""]
     blobs = tables()
     for fourcc, data in blobs:
@@ -447,7 +467,8 @@ def render_profile(profile_id: str) -> str:
         "};",
         "",
         f"const KpDefsProfile {ident} = {{",
-        f"\t{c_string(profile['id'])}, {c_string(exe['path'])}, {exe['size']}u, {c_string(exe['sha256'])},",
+        f"\t{c_string(profile['id'])}, {c_string(exe['path'])},",
+        "\tEXECUTABLES, (int)(sizeof EXECUTABLES / sizeof EXECUTABLES[0]),",
         "\tARCHIVES, (int)(sizeof ARCHIVES / sizeof ARCHIVES[0]),",
         "\tFILES, (int)(sizeof FILES / sizeof FILES[0]),",
         "\tABSENT, (int)(sizeof ABSENT / sizeof ABSENT[0]),",

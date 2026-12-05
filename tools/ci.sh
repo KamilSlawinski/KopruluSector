@@ -34,6 +34,10 @@
 #     included) and kp_convert's test scenarios and terrain checks written from the install into generated/ (from
 #     KOPRULU_SCR without it; ADR 0019), and with FFmpeg checks the golden of its cinematics' decodes
 #     (tools/oracle/export_smk_ffmpeg.py --check);
+#   KOPRULU_ORIGINAL_1161=<dir with a 1.16.1 StarCraft.exe, its StarDat.mpq, BrooDat.mpq and patch_rt.mpq, and the CDs'
+#     StarCraft.mpq and BroodWar.mpq> (optional, with or without KOPRULU_ORIGINAL; docs/research/classic-1161.md) runs
+#     kp_convert verify on that folder and the tests that read it (test_res: the executable is the profile's other
+#     build, its map key is found at that build's address and is the 1.17.0.1 install's);
 #   KOPRULU_SCR=<StarCraft: Remastered install dir> classifies the manifest's files on that install
 #     (scdata/tests/test_scr_source.py) and, with KOPRULU_ORIGINAL, compares Remastered's DAT tables and
 #     scripts with the profile's (scdata/tests/test_casc.py); it also checks every string of each language the
@@ -107,7 +111,7 @@
 set -euo pipefail
 # The folders named above, made absolute against the caller's folder before the cd below: the Python tests and the
 # product's runs start in other folders, where a relative path names nothing (a run then failed only at its end).
-for var in KOPRULU_ORIGINAL KOPRULU_SCR KOPRULU_CAPTURES KOPRULU_HUD KOPRULU_INPUT KOPRULU_SCENARIOS KOPRULU_PLAYS \
+for var in KOPRULU_ORIGINAL KOPRULU_ORIGINAL_1161 KOPRULU_SCR KOPRULU_CAPTURES KOPRULU_HUD KOPRULU_INPUT KOPRULU_SCENARIOS KOPRULU_PLAYS \
   KOPRULU_PLAYS_UI; do
   dir="${!var:-}"
   [ -n "$dir" ] || continue
@@ -414,6 +418,10 @@ early_verify() {
   early_step "data readers (ADR 0018): every file of the input manifest read from the 1.17 install through kp_res, checked"
   build/cmake/kp_convert verify "$KOPRULU_ORIGINAL" 2>/dev/null | tail -4
 }
+early_verify_1161() {
+  early_step "data readers on a 1.16.1 install: every file of the input manifest read through kp_res, checked (docs/research/classic-1161.md)"
+  build/cmake/kp_convert verify "$KOPRULU_ORIGINAL_1161" 2>/dev/null | tail -4
+}
 early_manifest() {
   # the input manifest is what the runtime's own loaders read from the install (kp_res recording them, ADR 0019): a
   # loader that starts or stops reading a file fails here until `kp_convert manifest DIR` writes it again
@@ -453,6 +461,7 @@ early_checks() {
     queue early_manifest
     if [ -z "$PUBLIC" ] && command -v ffmpeg >/dev/null; then queue early_smk_decodes; fi
   fi
+  if [ -n "${KOPRULU_ORIGINAL_1161:-}" ]; then queue early_verify_1161; fi
   if [ -n "${KOPRULU_SCR:-}" ]; then
     queue early_scr_digests
     queue early_scr_digests_twin
@@ -488,7 +497,7 @@ fi
 # and test_hud read) by their files' names, sizes and times.
 C_SUITES_CONTENT=(tests/golden tests/fixtures tests/fuzz tests/scripts third_party/fonts koprulu-private/fuzz/regress)
 C_SUITES_META=(generated docs/research/evidence koprulu-private/emu/rp)
-for var in KOPRULU_ORIGINAL KOPRULU_SCR; do
+for var in KOPRULU_ORIGINAL KOPRULU_ORIGINAL_1161 KOPRULU_SCR; do
   if [ -n "${!var:-}" ]; then C_SUITES_META+=("${!var}"); fi
 done
 c_suites_key() { # "BINARIES" "VERSIONS" "ENVIRONMENT"
@@ -523,12 +532,13 @@ c_suites() {
 # the installs test_res reads through kp_res (ADR 0018; empty: its tests of them skip)
 RES_ORIGINAL="KP_TEST_ORIGINAL=${KOPRULU_ORIGINAL:-}"
 RES_SCR="KP_TEST_SCR=${KOPRULU_SCR:-}"
+RES_ORIGINAL_1161="KP_TEST_ORIGINAL_1161=${KOPRULU_ORIGINAL_1161:-}"
 step "C suites (kp_test)"
 if [ -z "${KOPRULU_SCR:-}" ]; then
   # the HUD's tests lay out over the consoles' art, which only a Remastered install has (ADR 0011; kp_t_console_art)
   echo "ci: no KOPRULU_SCR: the HUD's tests of the console in test_hud SKIP" >&2
 fi
-c_suites native build/cmake/kp_test all "" "" KP_TEST_GLSLANG=1 KP_TEST_METALLIB=1 "$RES_ORIGINAL" "$RES_SCR"
+c_suites native build/cmake/kp_test all "" "" KP_TEST_GLSLANG=1 KP_TEST_METALLIB=1 "$RES_ORIGINAL" "$RES_ORIGINAL_1161" "$RES_SCR"
 # A current LLVM clang (17 or later, not Apple's) for what the default compiler's sanitizers lack: -fsanitize=function
 # (in `undefined` since clang 17, a call through a pointer of another function type) and LeakSanitizer on macOS.
 # KOPRULU_CLANG=<clang> names one; else Homebrew's llvm, else a clang on the PATH that qualifies.
@@ -566,7 +576,7 @@ else
   step "C suites under ASan and UBSan (no clang 17 or later for -fsanitize=function and leaks; KOPRULU_CLANG=<clang>)"
   logged build/native_asan_build.log 0 cmake --build build/cmake-asan
   c_suites asan build/cmake-asan/kp_test long "" "$(cc --version | head -n 1)" \
-    KP_TEST_GLSLANG=1 KP_TEST_METALLIB=1 KP_TEST_LOGS=build/c-tests-asan "$RES_ORIGINAL" "$RES_SCR"
+    KP_TEST_GLSLANG=1 KP_TEST_METALLIB=1 KP_TEST_LOGS=build/c-tests-asan "$RES_ORIGINAL" "$RES_ORIGINAL_1161" "$RES_SCR"
 fi
 build/cmake-asan/kp_hd_phone --selftest | tail -1
 if [ -n "$LLVM_CLANG" ]; then
@@ -577,7 +587,7 @@ if [ -n "$LLVM_CLANG" ]; then
   # kp_test -j counts a job whose process fails after its tests passed (a leak report at exit) as a failure
   c_suites asan-llvm build/cmake-asan-llvm/kp_test long "" "$("$LLVM_CLANG" --version | head -n 1)" \
     ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1:check_initialization_order=1 \
-    KP_TEST_GLSLANG=1 KP_TEST_METALLIB=1 KP_TEST_LOGS=build/c-tests-asan-llvm "$RES_ORIGINAL" "$RES_SCR"
+    KP_TEST_GLSLANG=1 KP_TEST_METALLIB=1 KP_TEST_LOGS=build/c-tests-asan-llvm "$RES_ORIGINAL" "$RES_ORIGINAL_1161" "$RES_SCR"
   build/cmake-asan-llvm/kp_hd_phone --selftest | tail -1 # the codecs without the ASTC encoder
 fi
 # The fuzzing (ADR 0022, stage T2): the full mode's, every libFuzzer target of tools/fuzz.sh KOPRULU_FUZZ_TIME seconds
@@ -613,7 +623,7 @@ if command -v emcmake >/dev/null && command -v node >/dev/null; then
   emcmake cmake -S . -B build/cmake-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release -DKP_WERROR=ON >/dev/null
   logged build/native_wasm_build.log 0 cmake --build build/cmake-wasm
   c_suites wasm build/cmake/kp_test long "build/cmake-wasm/kp_test.js build/cmake-wasm/kp_test.wasm" \
-    "$(node --version)" "KP_TEST_EXEC=node build/cmake-wasm/kp_test.js" KP_TEST_LOGS=build/c-tests-wasm "$RES_ORIGINAL" "$RES_SCR"
+    "$(node --version)" "KP_TEST_EXEC=node build/cmake-wasm/kp_test.js" KP_TEST_LOGS=build/c-tests-wasm "$RES_ORIGINAL" "$RES_ORIGINAL_1161" "$RES_SCR"
 else
   step "C suites in wasm: skipped (no emcmake or node on the PATH)"
 fi

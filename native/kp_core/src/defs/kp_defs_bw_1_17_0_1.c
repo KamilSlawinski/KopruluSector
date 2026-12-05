@@ -5780,6 +5780,11 @@ static const char *const ABSENT[] = {
 	"sound/protoss/darchon/pdrdth00.wav",
 };
 
+static const KpDefsExecutable EXECUTABLES[] = {
+	{ "1.17.0.1", 1243112u, "94dea44898a3934cdfae2a8149c0044db8ad1af4b4bc54306cdca3b1612d6ed0", 0x4eec90u },
+	{ "1.16.1", 1220608u, "ad6b58b27b8948845ccfa69bcfcc1b10d6aa7a27a371ee3e61453925288c6a46", 0x5007d8u },
+};
+
 static const uint8_t T_ACCL[] = {
 	0x04, 0x00, 0x65, 0x00, 0x2d, 0x00, 0x02, 0x00, 0x2b, 0x00, 0x78, 0x9c, 0x02, 0x00, 0x2d, 0x00, 0x7a, 0x9c, 0x0b, 0x00, 0x30, 0x00, 0xe6, 0x9b,
 	0x13, 0x00, 0x30, 0x00, 0xfa, 0x9b, 0x0b, 0x00, 0x31, 0x00, 0xdd, 0x9b, 0x13, 0x00, 0x31, 0x00, 0xf1, 0x9b, 0x0b, 0x00, 0x32, 0x00, 0xde, 0x9b,
@@ -16098,7 +16103,8 @@ static const KpDefsTable TABLES[] = {
 };
 
 const KpDefsProfile kp_defs_bw_1_17_0_1 = {
-	"bw-1.17.0.1", "StarCraft.exe", 1243112u, "94dea44898a3934cdfae2a8149c0044db8ad1af4b4bc54306cdca3b1612d6ed0",
+	"bw-1.17.0.1", "StarCraft.exe",
+	EXECUTABLES, (int)(sizeof EXECUTABLES / sizeof EXECUTABLES[0]),
 	ARCHIVES, (int)(sizeof ARCHIVES / sizeof ARCHIVES[0]),
 	FILES, (int)(sizeof FILES / sizeof FILES[0]),
 	ABSENT, (int)(sizeof ABSENT / sizeof ABSENT[0]),

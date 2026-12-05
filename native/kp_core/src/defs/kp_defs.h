@@ -29,11 +29,21 @@ typedef struct {
 	uint32_t size;
 } KpDefsTable;
 
+/* A build of the profile's executable: its size and SHA-256 (lower-case hexadecimal), and where it keeps Blizzard's
+ * map signature modulus (kp_map_class.h). The profile's own build is the first; the others are builds whose archives
+ * hold every file the game reads to the byte (docs/research/classic-1161.md). */
+typedef struct {
+	const char *version;
+	uint32_t size;
+	const char *sha256;
+	uint32_t map_key_va;
+} KpDefsExecutable;
+
 typedef struct {
 	const char *id;
-	const char *executable;
-	uint32_t executable_size;
-	const char *executable_sha256; /* lower-case hexadecimal (kp_convert verify, icon) */
+	const char *executable; /* the file's name in an install */
+	const KpDefsExecutable *executables; /* its builds (kp_convert verify, icon) */
+	int executable_count;
 	const KpDefsArchive *archives;
 	int archive_count;
 	/* sorted by name (strcmp) */
@@ -55,6 +65,8 @@ const KpDefsProfile *kp_defs_profile(const char *id);
 const KpDefsInput *kp_defs_input(const KpDefsProfile *p, const char *normalized);
 /* The profile's table of that fourcc, or NULL. */
 const KpDefsTable *kp_defs_table(const KpDefsProfile *p, const char *fourcc);
+/* The build of the profile's executable of that size and SHA-256 (lower-case hexadecimal), or NULL: not one it knows. */
+const KpDefsExecutable *kp_defs_executable(const KpDefsProfile *p, size_t size, const char *sha256);
 /* Whether a sorted list of normalized names holds a name. */
 int kp_defs_listed(const char *const *names, int count, const char *normalized);
 /* A compiled names table (tools/defs_c.py names_table: u16 count; per name u8 length, its bytes): its count, or -1 when t

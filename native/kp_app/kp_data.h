@@ -75,9 +75,10 @@ int kp_data_dir(const char *root, char *out, size_t size);
 int kp_data_build(KpData *d, KpRes *res, const KpUiFile *vector_fonts, int vector_font_count, const char *scenarios,
 	size_t scenarios_size, KpError *err);
 void kp_data_free(KpData *d);
-/* The maps' signature key (kp_map_class.h) from the 1.17 install's executable d was built over: 1, or 0 without one,
- * with the reason in why ("" for a repack or Remastered alone, which hold no executable: their maps' class 0). Read
- * at its first need, not at the build: only templates no offline game offers read a map's class. */
+/* The maps' signature key (kp_map_class.h) from the install's executable d was built over (a build of the profile's
+ * list, 1.17.0.1's or 1.16.1's, each at its own address): 1, or 0 without one, with the reason in why ("" for a repack
+ * or Remastered alone, which hold no executable: their maps' class 0). Read at its first need, not at the build: only
+ * templates no offline game offers read a map's class. */
 int kp_data_map_key(const KpData *d, uint8_t key[KP_MAP_KEY_SIZE], char *why, size_t why_size);
 
 /* The catalog of d: the campaign's missions by mapdata index, then the scenarios of the index text (lines "name base

@@ -288,7 +288,7 @@ uint32_t kp_map_class(const char *path, const uint8_t *key)
 
 /* --- the key --- */
 
-int kp_map_key_from_executable(const uint8_t *exe, size_t size, uint8_t key[KP_MAP_KEY_SIZE])
+int kp_map_key_from_executable(const uint8_t *exe, size_t size, uint32_t va_key, uint8_t key[KP_MAP_KEY_SIZE])
 {
 	enum { PE_OFFSET = 0x3c, COFF = 4, SECTIONS = 2, OPTIONAL_SIZE = 16, OPTIONAL = 20, IMAGE_BASE = 28, SECTION = 40 };
 	/* the bounds in 64 bits: no field of the file, however large, wraps them (size_t is 32 bits on wasm32, armv7) */
@@ -299,8 +299,8 @@ int kp_map_key_from_executable(const uint8_t *exe, size_t size, uint8_t key[KP_M
 	count = kp_le_u32(exe + pe + COFF + SECTIONS) & 0xffffu;
 	table = pe + COFF + OPTIONAL + (kp_le_u32(exe + pe + COFF + OPTIONAL_SIZE) & 0xffffu);
 	base = kp_le_u32(exe + pe + COFF + OPTIONAL + IMAGE_BASE);
-	if (base > KP_MAP_KEY_VA) return 0;
-	rva = KP_MAP_KEY_VA - base;
+	if (base > va_key) return 0;
+	rva = va_key - base;
 	for (k = 0; k < count && table + (k + 1) * SECTION <= size; k++) {
 		const uint8_t *s = exe + table + k * SECTION;
 		uint64_t va = kp_le_u32(s + 12), raw_size = kp_le_u32(s + 16), raw = kp_le_u32(s + 20);

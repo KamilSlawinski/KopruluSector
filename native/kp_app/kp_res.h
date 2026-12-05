@@ -10,9 +10,10 @@
  *     the manifest's), a file that is not its listed size (one the simulation is built from: its listed SHA-256 too),
  *     or a repack of another profile, falls back to the install (Android's groups are read in place, slices of the
  *     signed APK: KpResConfig.repack_file);
- *   - an install: 1.17 (StarCraft.exe and the profile's archives, the first copy of a name in the profile's order;
+ *   - an install: classic (StarCraft.exe and the profile's archives, the first copy of a name in the profile's order;
  *     a copy that differs from the manifest is refused: a file the simulation is built from to the byte, one that
- *     only shows or plays by its size) or StarCraft: Remastered (.build.info, CASC: the converter's
+ *     only shows or plays by its size; 1.17.0.1 or 1.16.1, whose archives hold the same files: the profile lists both
+ *     executables, KpDefsProfile.executables) or StarCraft: Remastered (.build.info, CASC: the converter's
  *     ScrSource rules, scdata/casc/source.py: its prefixes, the moved files, the tilesets' 1.17 prefix, .vx4 from
  *     .vx4ex; the files only Remastered's own formats hold rebuilt from them, stage D6, kp_res_scr.c: PCX and GRP from
  *     DDS, TBL and dialog BINs from its XML strings, an SMK as the KPW1 over its WebM, kp_smk.h; a copy no rule brings
@@ -36,7 +37,7 @@ extern "C" {
 typedef enum {
 	KP_RES_SOURCE_NONE,
 	KP_RES_SOURCE_REPACK, /* koprulu.mpq or koprulu-core.mpq */
-	KP_RES_SOURCE_MPQ,    /* a 1.17 install */
+	KP_RES_SOURCE_MPQ,    /* a classic install: 1.17.0.1 or 1.16.1 */
 	KP_RES_SOURCE_CASC,   /* a StarCraft: Remastered install */
 } KpResSourceKind;
 
@@ -116,10 +117,10 @@ KpResSourceKind kp_res_origin(const KpRes *r);
 int kp_res_repacks(const KpRes *r);
 /* The profile the sources are read by. */
 const KpDefsProfile *kp_res_profile(const KpRes *r);
-/* The 1.17 install's executable (the profile's, checked by its size and SHA-256), malloc'd: the data only it holds
- * (the maps' signature key, kp_map_class.h). NULL with the reason in err, or err empty without a 1.17 install (a
- * repack, Remastered). */
-uint8_t *kp_res_executable(KpRes *r, size_t *size, char *err, size_t err_size);
+/* The classic install's executable, malloc'd: the data only it holds (the maps' signature key, kp_map_class.h). It
+ * must be a build of the profile's (its size and SHA-256 are one of KpDefsProfile.executables: 1.17.0.1's or 1.16.1's),
+ * *build the one it is. NULL with the reason in err, or err empty without a classic install (a repack, Remastered). */
+uint8_t *kp_res_executable(KpRes *r, size_t *size, const KpDefsExecutable **build, char *err, size_t err_size);
 
 /* A malloc'd copy of a file's bytes (NUL terminated past size) and its status, or NULL: err empty when no source has
  * it (missing, absent), the reason otherwise (a refused copy, a failed read: a damaged copy). */
