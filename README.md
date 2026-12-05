@@ -9,7 +9,7 @@ the other open reimplementation, centres on the simulation, for replays and bots
 campaigns, the interface, the computer players, network games and the platforms below.
 
 > **No game data is included.** This repository holds only code and its own definitions. You need a legal copy of
-> StarCraft: Brood War 1.17.0.1 (or 1.16.1) or StarCraft: Remastered. The game reads it on your machine, from the install itself
+> StarCraft: Brood War 1.17.0.1 (or 1.16.1, or 1.18.8) or StarCraft: Remastered. The game reads it on your machine, from the install itself
 > or from `kp_convert`'s repack of it. Packaged builds contain that data, so they are for your own use and must not be
 > shared. The [releases](https://github.com/n0madic/KopruluSector/releases) hold none: the program and the converter
 > alone.
@@ -28,8 +28,8 @@ campaigns, the interface, the computer players, network games and the platforms 
 - **With StarCraft: Remastered, optionally:** HD and HD2 art, lighting, smooth fog, animated water, cinematics with
   subtitles, and the deDE, frFR, plPL and ruRU text and speech.
 
-Not supported: Battle.net, and versions other than 1.17.0.1, 1.16.1 and Remastered. The game reads a 1.16.1 install and
-its repack the same as 1.17.0.1's, but only 1.17.0.1's engine is what it was compared with ([what is
+Not supported: Battle.net, and versions other than 1.17.0.1, 1.16.1, 1.18.8 and Remastered. The game reads a 1.16.1 or
+1.18.8 install and its repack the same as 1.17.0.1's, but only 1.17.0.1's engine is what it was compared with ([what is
 verified](#what-is-verified)). The Remastered lighting is an approximation, because Remastered's code is encrypted.
 
 ## Quick start
@@ -96,7 +96,7 @@ cmake --build build/app --target koprulu
 build/app/koprulu --data /path/to/StarCraft
 ```
 
-`--data` names your install: a [1.17.0.1 folder](#from-starcraft-brood-war-11701) (a 1.16.1 one reads the same), or
+`--data` names your install: a [1.17.0.1 folder](#from-starcraft-brood-war-11701) (a 1.16.1 or 1.18.8 one reads the same), or
 Remastered's (on macOS usually `/Applications/StarCraft`).
 
 ## What is verified
@@ -236,6 +236,12 @@ A 1.16.1 install (its `StarCraft.exe` is 1,220,608 bytes) works the same way: it
 writes the same files as from 1.17.0.1. The `StarCraft.mpq` and `BroodWar.mpq` of the CDs are the same for both. A copy
 without them (a CD-less 1.16.1 folder: its `StarCraft.mpq` is a small one with no campaigns, fonts or speech) has no
 fonts to show: put the CDs' archives beside it. The research is in [docs/research/classic-1161.md](docs/research/classic-1161.md).
+
+A 1.18.8 install (the Battle.net app's, 2017: plain MPQs, a `.build.info` and no `Data` folder, an 8.1 MB `StarCraft.exe`)
+works the same way. Its archives hold every file the game reads to the byte except 674 recordings (654 speech files and
+the 20 music tracks), which are the same sounds compressed again: Koprulu reads those by their size and reports them
+`equivalent`, and `verify` passes. A repack made from it plays the same; its speech and music packs are not the same bytes
+as 1.17.0.1's. The research is in [docs/research/classic-118.md](docs/research/classic-118.md).
 
 ```bash
 SC=/path/to/StarCraft
@@ -454,8 +460,10 @@ other platforms are built from the source ([Build and run](#2-build-and-run)).
 
 **Which versions of StarCraft does it need?** StarCraft: Brood War 1.17.0.1 or StarCraft: Remastered; a 1.16.1 install
 reads the same as 1.17.0.1's (its data files are byte-equal, [docs/research/classic-1161.md](docs/research/classic-1161.md)),
-but everything is built and checked against 1.17.0.1's engine: the original 1.16.1 was not run beside it. Other versions
-(1.18, which is a different set of archives) are not supported.
+and so does a 1.18.8 one (the Battle.net app's, 2017: the same simulation data, its audio compressed again,
+[docs/research/classic-118.md](docs/research/classic-118.md)). But everything is built and checked against 1.17.0.1's
+engine: the original 1.16.1 and 1.18.8 were not run beside it (1.18.8's code is encrypted). Other versions are not
+supported.
 
 **Has every mission been played by hand?** No. A script wins each of the 64 missions and Koprulu is compared with the
 original along the way ([what is verified](#what-is-verified)). The campaigns are long, and the author has not played

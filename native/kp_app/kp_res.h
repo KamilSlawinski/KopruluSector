@@ -12,8 +12,10 @@
  *     signed APK: KpResConfig.repack_file);
  *   - an install: classic (StarCraft.exe and the profile's archives, the first copy of a name in the profile's order;
  *     a copy that differs from the manifest is refused: a file the simulation is built from to the byte, one that
- *     only shows or plays by its size; 1.17.0.1 or 1.16.1, whose archives hold the same files: the profile lists both
- *     executables, KpDefsProfile.executables) or StarCraft: Remastered (.build.info, CASC: the converter's
+ *     only shows or plays by its size; 1.17.0.1, 1.16.1 or 1.18.8, whose archives hold the same files, the 1.18.8's
+ *     audio compressed again (the manifest's sizes, other bytes): the profile lists the executables,
+ *     KpDefsProfile.executables; 1.18.8 has a .build.info like Remastered's but no Data folder, kp_res_detect) or
+ *     StarCraft: Remastered (.build.info and its Data folder, CASC: the converter's
  *     ScrSource rules, scdata/casc/source.py: its prefixes, the moved files, the tilesets' 1.17 prefix, .vx4 from
  *     .vx4ex; the files only Remastered's own formats hold rebuilt from them, stage D6, kp_res_scr.c: PCX and GRP from
  *     DDS, TBL and dialog BINs from its XML strings, an SMK as the KPW1 over its WebM, kp_smk.h; a copy no rule brings
@@ -53,7 +55,7 @@ typedef enum {
 	KP_RES_REFUSED,    /* a 1.17 copy that differs from the manifest */
 	KP_RES_ERROR,      /* a source could not read it */
 	/* rebuilt from Remastered's own formats (kp_res_scr.c: DDS, XML, WebM) to other bytes than the 1.17 file's: */
-	KP_RES_EQUIVALENT,    /* a PCX of the same pixels (another palette's bytes) */
+	KP_RES_EQUIVALENT,    /* a PCX of the same pixels (another palette's bytes); a recording compressed again (1.18.8's) */
 	KP_RES_COLOUR_EQUAL,  /* a PCX of the same colours */
 	KP_RES_APPROXIMATION, /* neither (lossy art, edited texts, a movie that stands in for its SMK) */
 	KP_RES_REMASTERED,    /* Remastered's own file by its CASC name (kp_res_raw_read), which no manifest lists */
@@ -90,7 +92,8 @@ typedef struct {
 	void *repack_ctx;
 } KpResConfig;
 
-/* What a folder holds. */
+/* What a folder holds: a repack, Remastered's (a .build.info and a Data folder, or a .build.info alone), a classic
+ * install (the profile's executable or first archive; 1.18.8's .build.info without Data does not make it Remastered's). */
 KpResSourceKind kp_res_detect(const char *dir, const KpDefsProfile *profile);
 const char *kp_res_source_name(KpResSourceKind kind);
 const char *kp_res_status_name(KpResStatus status);

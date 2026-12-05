@@ -5781,8 +5781,9 @@ static const char *const ABSENT[] = {
 };
 
 static const KpDefsExecutable EXECUTABLES[] = {
-	{ "1.17.0.1", 1243112u, "94dea44898a3934cdfae2a8149c0044db8ad1af4b4bc54306cdca3b1612d6ed0", 0x4eec90u },
-	{ "1.16.1", 1220608u, "ad6b58b27b8948845ccfa69bcfcc1b10d6aa7a27a371ee3e61453925288c6a46", 0x5007d8u },
+	{ "1.17.0.1", 1243112u, "94dea44898a3934cdfae2a8149c0044db8ad1af4b4bc54306cdca3b1612d6ed0", 0x4eec90u, 0 },
+	{ "1.16.1", 1220608u, "ad6b58b27b8948845ccfa69bcfcc1b10d6aa7a27a371ee3e61453925288c6a46", 0x5007d8u, 0 },
+	{ "1.18.8", 8101864u, "339d0a5340fe385eaa4d4f7f7e61dba4f62af0d976be4a459d380ccee488f516", 0xa4fbe0u, 1 },
 };
 
 static const uint8_t T_ACCL[] = {

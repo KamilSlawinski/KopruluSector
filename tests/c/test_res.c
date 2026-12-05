@@ -1519,8 +1519,8 @@ static void res_executable_is_the_profiles(KpT *T)
 	r = open_res(T, &p, dirs, 1);
 	kp_t_ok(T, kp_res_executable(r, &size, &build, err, sizeof err) == NULL && !err[0], "a profile without builds: %s", err);
 	/* the profile's own build is not Game.exe's bytes, a second one is */
-	p.executables[0] = (KpDefsExecutable){ "2.0", 3, hex_of(T, "MZ!", 3), 0x1000 };
-	p.executables[1] = (KpDefsExecutable){ "1.0", 2, hex_of(T, "MZ", 2), 0x2000 };
+	p.executables[0] = (KpDefsExecutable){ "2.0", 3, hex_of(T, "MZ!", 3), 0x1000, 0 };
+	p.executables[1] = (KpDefsExecutable){ "1.0", 2, hex_of(T, "MZ", 2), 0x2000, 0 };
 	p.profile.executable_count = 2;
 	exe = kp_res_executable(r, &size, &build, err, sizeof err);
 	kp_t_ok(T, exe != NULL && size == 2 && memcmp(exe, "MZ", 2) == 0, "Game.exe: %s", err);
@@ -1543,7 +1543,7 @@ static void defs_executable_finds_the_build(KpT *T)
 {
 	const KpDefsProfile *p = &kp_defs_bw_1_17_0_1;
 	int k, j;
-	kp_t_ok(T, p->executable_count >= 2, "1.17.0.1's and 1.16.1's");
+	kp_t_ok(T, p->executable_count >= 3, "1.17.0.1's, 1.16.1's and 1.18.8's");
 	for (k = 0; k < p->executable_count; k++) {
 		const KpDefsExecutable *e = &p->executables[k];
 		kp_t_ok(T, e->version[0] && e->map_key_va > 0x400000u && strlen(e->sha256) == 64, "build %d complete", k);
@@ -1553,39 +1553,185 @@ static void defs_executable_finds_the_build(KpT *T)
 			kp_t_ok(T, strcmp(e->sha256, p->executables[j].sha256) != 0, "builds %d and %d differ", k, j);
 	}
 	kp_t_ok(T, strcmp(p->executables[0].version, "1.17.0.1") == 0, "the profile's own build first");
+	for (k = 0; k < p->executable_count; k++) {
+		const KpDefsExecutable *e = &p->executables[k];
+		/* only 1.18.8's archives hold the audio compressed again (docs/research/classic-118.md) */
+		kp_t_eq(T, e->audio_reencoded, strcmp(e->version, "1.18.8") == 0, "%s: audio_reencoded", e->version);
+	}
 	kp_t_ok(T, kp_defs_executable(p, 2, "0000000000000000000000000000000000000000000000000000000000000000") == NULL, "unknown");
 	kp_t_ok(T, kp_defs_executable(p, p->executables[0].size, NULL) == NULL, "no digest");
 }
 
-/* A 1.16.1 install (its own StarCraft.exe, built in 2009; the archives hold the files the game reads as 1.17.0.1's do):
- * known as a build of the profile's, its files exact, its executable's map key where the profile says */
-static void res_reads_a_1_16_1_install(KpT *T)
+/* Whether a file is audio of the manifest (kp_convert verify's kinds): its bytes are not compared for a build whose
+ * archives hold the recordings compressed again */
+static int is_audio_name(const char *name)
 {
-	KpRes *r = kp_t_install(T, "KP_TEST_ORIGINAL_1161");
+	size_t n = strlen(name);
+	return strncmp(name, "music", 5) == 0 || (strncmp(name, "campaign", 8) == 0 && n > 4 && strcmp(name + n - 4, ".wav") == 0);
+}
+
+/* An install of a build the profile lists besides its own (env names its folder): known by size and digest, the map key at
+ * the build's address, every file of the manifest the archives hold read, none differing or refused; every file read as
+ * exact is the manifest's bytes, and the audio of a build that holds it compressed again reads as equivalent (the same
+ * size, other bytes) */
+static void check_other_build(KpT *T, const char *env, const char *version, int audio_reencoded)
+{
+	KpRes *r = kp_t_install(T, env);
 	const KpDefsProfile *p = kp_res_profile(r);
 	const KpDefsExecutable *build = NULL;
 	KpResStatus st;
 	size_t size = 0;
 	char err[1024];
 	uint8_t key[KP_MAP_KEY_SIZE], *b, *exe = kp_res_executable(r, &size, &build, err, sizeof err);
-	int k, inputs = 0, bad = 0;
+	int k, inputs = 0, bad = 0, other_bytes = 0, equivalent = 0, equivalent_bytes = 0, equivalent_other = 0;
 	kp_t_eq(T, kp_res_install(r), KP_RES_SOURCE_MPQ, "a classic install");
 	kp_t_ok(T, exe != NULL, "the executable: %s", err);
 	kp_t_defer(T, free, exe);
-	kp_t_ok(T, build != NULL && strcmp(build->version, "1.16.1") == 0, "the 1.16.1 build");
+	kp_t_ok(T, build != NULL && strcmp(build->version, version) == 0, "the %s build", version);
 	kp_t_ok(T, build != &p->executables[0], "not the profile's own");
+	kp_t_eq(T, build->audio_reencoded, audio_reencoded, "audio_reencoded");
 	kp_t_ok(T, kp_map_key_from_executable(exe, size, build->map_key_va, key), "the map key at its address");
 	b = kp_res_read(r, "arr\\units.dat", &size, &st, err, sizeof err);
 	kp_t_ok(T, b != NULL && st == KP_RES_EXACT && size == 19876, "units.dat: %s", err);
 	free(b);
-	/* every file of the core's manifest that its archives hold reads exact: the 1.16.1 archives are the manifest's */
 	for (k = 0; k < p->file_count; k++) {
 		b = kp_res_read(r, p->files[k].name, &size, &st, err, sizeof err);
 		inputs += b != NULL;
 		bad += st == KP_RES_DIFFERS || st == KP_RES_REFUSED;
+		if (b && (st == KP_RES_EXACT || st == KP_RES_DERIVED || st == KP_RES_EQUIVALENT)) {
+			uint8_t digest[KP_SHA256_SIZE];
+			char hex[2 * KP_SHA256_SIZE + 1];
+			int other;
+			kp_sha256(b, size, digest);
+			kp_sha256_hex(digest, hex);
+			other = strcmp(hex, p->files[k].sha256) != 0;
+			if (st == KP_RES_EQUIVALENT) {
+				equivalent++;
+				equivalent_other += !is_audio_name(p->files[k].name);
+				equivalent_bytes += other;
+			} else {
+				other_bytes += other;
+			}
+		}
 		free(b);
 	}
 	kp_t_ok(T, inputs > 3000 && bad == 0, "%d manifest files read, %d differing or refused", inputs, bad);
+	kp_t_eq(T, other_bytes, 0, "files read as exact that are not the manifest's bytes");
+	kp_t_eq(T, equivalent_other, 0, "equivalent files that are not audio");
+	if (audio_reencoded) {
+		kp_t_ok(T, equivalent > 1000 && equivalent_bytes > 600, "the audio compressed again: %d read as equivalent, %d of other bytes", equivalent,
+			equivalent_bytes);
+	} else {
+		kp_t_eq(T, equivalent, 0, "files read as equivalent");
+	}
+}
+
+/* A build whose CD archives hold the audio compressed again (KpDefsExecutable.audio_reencoded): a WAV of its campaign
+ * archive is the manifest's size with other bytes and reads as equivalent, the same file of a core archive or of another
+ * build exact; a repack's listing may name such a file equivalent (an exact one with another digest is refused). */
+static void res_reads_reencoded_audio_as_equivalent(KpT *T)
+{
+	static const char VOICE[] = "the recording", VOICE_AGAIN[] = "the rec0rding", SOUND[] = "a sound", SOUND_AGAIN[] = "a s0und";
+	static const char *const A[] = { "a\\one.dat", ONE, "a\\sound.wav", SOUND, NULL };
+	static const char *const B[] = { "a\\three.dat", THREE, "a\\two.dat", TWO, NULL };
+	static const char *const C[] = { "a\\voice.wav", VOICE_AGAIN, NULL };
+	char err[512], text[1024];
+	const char *dirs[1], *repack[7], *s;
+	KpDefsInput three, two;
+	Profile p;
+	Dir *d = dir_new(T), *pack = dir_new(T);
+	KpRes *r;
+	KpResStatus st;
+	profile_init(T, &p);
+	three = p.files[1];
+	two = p.files[2];
+	/* sorted: a/one.dat, a/sound.wav, a/three.dat, a/two.dat, a/voice.wav */
+	p.files[1] = (KpDefsInput){ "a/sound.wav", (uint32_t)strlen(SOUND), hex_of(T, SOUND, strlen(SOUND)) };
+	p.files[2] = three;
+	p.files[3] = two;
+	p.files[4] = (KpDefsInput){ "a/voice.wav", (uint32_t)strlen(VOICE), hex_of(T, VOICE, strlen(VOICE)) };
+	p.profile.file_count = 5;
+	p.executables[0] = (KpDefsExecutable){ "2.0", 2, hex_of(T, "MZ", 2), 0x1000, 1 };
+	p.profile.executable_count = 1;
+	dir_write(T, d, "Game.exe", "MZ");
+	dir_mpq(T, d, "A.mpq", A);
+	dir_mpq(T, d, "B.mpq", B);
+	dir_mpq(T, d, "C.mpq", C);
+	dirs[0] = d->dir;
+	r = open_res(T, &p, dirs, 1);
+	s = read_text(T, r, "a/voice.wav", &st, err, sizeof err);
+	kp_t_eq_str(T, s, VOICE_AGAIN, "the campaign archive's recording");
+	kp_t_eq(T, st, KP_RES_EQUIVALENT, "a recording of the CDs' archive: equivalent");
+	s = read_text(T, r, "a/sound.wav", &st, err, sizeof err);
+	kp_t_eq_str(T, s, SOUND, "a core archive's sound");
+	kp_t_eq(T, st, KP_RES_EXACT, "a core archive's: exact");
+	s = read_text(T, r, "a/one.dat", &st, err, sizeof err);
+	kp_t_eq(T, st, KP_RES_EXACT, "a file that is not audio: exact");
+	/* the same install as a build that does not say its audio is compressed again */
+	p.executables[0].audio_reencoded = 0;
+	r = open_res(T, &p, dirs, 1);
+	s = read_text(T, r, "a/voice.wav", &st, err, sizeof err);
+	kp_t_eq_str(T, s, VOICE_AGAIN, "the same recording");
+	kp_t_eq(T, st, KP_RES_EXACT, "another build: exact, checked by its size");
+	/* a repack written from the first: its listing names the recording equivalent, the manifest's size and its own digest */
+	snprintf(text, sizeof text, "%s\nprofile test-1\n%s %u equivalent a\\voice.wav\n%s %u exact a\\sound.wav\n", KP_RES_LISTING_MAGIC,
+		hex_of(T, VOICE_AGAIN, strlen(VOICE_AGAIN)), (unsigned)strlen(VOICE_AGAIN), hex_of(T, SOUND_AGAIN, strlen(SOUND_AGAIN)),
+		(unsigned)strlen(SOUND_AGAIN));
+	repack[0] = KP_RES_LISTING;
+	repack[1] = kp_t_strdup(T, text);
+	repack[2] = "a\\voice.wav";
+	repack[3] = VOICE_AGAIN;
+	repack[4] = "a\\sound.wav";
+	repack[5] = SOUND_AGAIN;
+	repack[6] = NULL;
+	dir_mpq(T, pack, "koprulu.mpq", repack);
+	dirs[0] = pack->dir;
+	p.log[0] = 0;
+	r = open_res(T, &p, dirs, 1);
+	s = read_text(T, r, "a/voice.wav", &st, err, sizeof err);
+	kp_t_eq_str(T, s, VOICE_AGAIN, "the repack's recording");
+	kp_t_eq(T, st, KP_RES_REPACKED, "taken from the listing");
+	kp_t_ok(T, strstr(p.log, "names a\\voice.wav as the 1.17 file") == NULL, "not refused: %s", p.log);
+	kp_t_ok(T, strstr(p.log, "names a\\sound.wav as the 1.17 file, which it is not") != NULL, "an exact one with another digest refused: %s", p.log);
+}
+
+/* A 1.16.1 install (its own StarCraft.exe, built in 2009; the archives hold the files the game reads as 1.17.0.1's do) */
+static void res_reads_a_1_16_1_install(KpT *T) { check_other_build(T, "KP_TEST_ORIGINAL_1161", "1.16.1", 0); }
+
+/* A 1.18.8 install (the Battle.net app's, 2017: a .build.info and no Data folder, an executable of 8.1 MB; the archives
+ * hold the same files, the audio compressed again) */
+static void res_reads_a_1_18_8_install(KpT *T) { check_other_build(T, "KP_TEST_ORIGINAL_1188", "1.18.8", 1); }
+
+/* A .build.info is the Battle.net app's: Remastered's has its Data folder beside it (CASC), a .build.info alone is taken
+ * for Remastered's too, and the classic 1.18.8's has the profile's executable or archives and no Data: a classic install */
+static void res_detect_tells_a_classic_build_info_from_remasters(KpT *T)
+{
+	Profile p;
+	Dir *d = dir_new(T), *e = dir_new(T), *f = dir_new(T);
+	char sub[512];
+	profile_init(T, &p);
+	dir_write(T, d, ".build.info", "Branch!STRING:0|Active!DEC:1\neu|1\n");
+	kp_t_eq(T, kp_res_detect(d->dir, &p.profile), KP_RES_SOURCE_CASC, "a .build.info alone");
+	dir_write(T, d, "game.EXE", "MZ");
+	kp_t_eq(T, kp_res_detect(d->dir, &p.profile), KP_RES_SOURCE_MPQ, "a .build.info, the executable, no Data: a classic install");
+	snprintf(sub, sizeof sub, "%s/Data", d->dir);
+	kp_t_eq(T, kp_t_mkdir(sub), 0, "Data/ made");
+	kp_t_eq(T, kp_res_detect(d->dir, &p.profile), KP_RES_SOURCE_CASC, "the same with a Data folder: Remastered's");
+	/* the first archive instead of the executable, and Data in another case */
+	dir_write(T, e, ".build.info", "x");
+	dir_write(T, e, "a.MPQ", "");
+	kp_t_eq(T, kp_res_detect(e->dir, &p.profile), KP_RES_SOURCE_MPQ, "a .build.info and an archive");
+	snprintf(sub, sizeof sub, "%s/DATA", e->dir);
+	kp_t_eq(T, kp_t_mkdir(sub), 0, "DATA/ made");
+	kp_t_eq(T, kp_res_detect(e->dir, &p.profile), KP_RES_SOURCE_CASC, "a Data folder of another case");
+	/* a file named Data is no store */
+	dir_write(T, f, ".BUILD.INFO", "x");
+	dir_write(T, f, "Game.exe", "MZ");
+	dir_write(T, f, "Data", "not a folder");
+	kp_t_eq(T, kp_res_detect(f->dir, &p.profile), KP_RES_SOURCE_MPQ, "a file called Data, and no folder");
+	/* a repack beats both */
+	dir_write(T, f, "koprulu-core.mpq", "");
+	kp_t_eq(T, kp_res_detect(f->dir, &p.profile), KP_RES_SOURCE_REPACK, "a repack");
 }
 
 /* Blizzard's map signature modulus is the same bytes in both builds, at the addresses the profile names */
@@ -1637,6 +1783,26 @@ static void map_classes_are_the_originals(KpT *T)
 	kp_t_ok(T, classed > 0, "some maps of a class");
 }
 
+/* ... and 1.18.8's, at its own address: the same modulus as 1.17.0.1's */
+static void map_key_is_the_same_in_1_18_8(KpT *T)
+{
+	KpRes *a = kp_t_install(T, "KP_TEST_ORIGINAL"), *b = kp_t_install(T, "KP_TEST_ORIGINAL_1188");
+	const KpDefsExecutable *build_a = NULL, *build_b = NULL;
+	uint8_t key_a[KP_MAP_KEY_SIZE], key_b[KP_MAP_KEY_SIZE], *exe_a, *exe_b;
+	size_t size_a = 0, size_b = 0;
+	char err[1024];
+	exe_a = kp_res_executable(a, &size_a, &build_a, err, sizeof err);
+	kp_t_ok(T, exe_a != NULL, "1.17's executable: %s", err);
+	kp_t_defer(T, free, exe_a);
+	exe_b = kp_res_executable(b, &size_b, &build_b, err, sizeof err);
+	kp_t_ok(T, exe_b != NULL, "1.18.8's executable: %s", err);
+	kp_t_defer(T, free, exe_b);
+	kp_t_ok(T, build_a != build_b && build_b->map_key_va != build_a->map_key_va, "two builds");
+	kp_t_ok(T, kp_map_key_from_executable(exe_a, size_a, build_a->map_key_va, key_a)
+		&& kp_map_key_from_executable(exe_b, size_b, build_b->map_key_va, key_b), "both keys found");
+	kp_t_ok(T, memcmp(key_a, key_b, sizeof key_a) == 0, "the same modulus");
+}
+
 static const KpTest TESTS[] = {
 	{ "sha256_vectors", sha256_vectors, 0 },
 	{ "sha256_pieces", sha256_pieces, 0 },
@@ -1674,6 +1840,10 @@ static const KpTest TESTS[] = {
 	{ "defs_executable_finds_the_build", defs_executable_finds_the_build, 0 },
 	{ "map_classes_are_the_originals", map_classes_are_the_originals, 0 },
 	{ "res_reads_a_1_16_1_install", res_reads_a_1_16_1_install, 0 },
+	{ "res_reads_a_1_18_8_install", res_reads_a_1_18_8_install, 0 },
+	{ "res_reads_reencoded_audio_as_equivalent", res_reads_reencoded_audio_as_equivalent, 0 },
+	{ "res_detect_tells_a_classic_build_info_from_remasters", res_detect_tells_a_classic_build_info_from_remasters, 0 },
 	{ "map_key_is_the_same_in_both_builds", map_key_is_the_same_in_both_builds, 0 },
+	{ "map_key_is_the_same_in_1_18_8", map_key_is_the_same_in_1_18_8, 0 },
 };
 KP_SUITE(kp_suite_res, "test_res", TESTS);

@@ -77,10 +77,9 @@ them.
   files missing). The fonts are in that folder only encrypted, and decoding them is not implemented (the original's
   own routines derive the key, see native-font-decoder.md): **put the CDs' two archives beside it**, the way a real
   install is made.
-- A 1.18.x install (the 2017 Battle.net launcher's, before Remastered): `StarCraft.exe` of 8,101,864 bytes, other
-  sizes for all five archives (`StarDat.mpq` 66,927,148, `StarCraft.mpq` 606,857,006) and a `.build.info`, so it is
-  taken for a Remastered CASC folder and refused (`cannot open the CASC storage`). Its core files read exact, but some
-  of the CD's speech WAVs are the same size with other bytes. Not supported, not tried further.
+- A 1.18.x install (the 2017 Battle.net app's, before Remastered) is a different case: plain MPQs and an 8.1 MB
+  `StarCraft.exe`, with a `.build.info` but no `Data` folder. It reads (1.18.8 is the build seen), apart from 674 WAVs
+  encoded again, which read as `equivalent`; see [classic-118.md](classic-118.md).
 
 ## What the profile does now
 

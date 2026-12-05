@@ -81,6 +81,7 @@ typedef struct {
 typedef struct {
 	KpMpq *mpq;
 	char path[KP_RES_PATH];
+	int campaign; /* the profile's role of the archive: the CDs' */
 } Archive;
 
 typedef struct {
@@ -119,6 +120,7 @@ struct KpRes {
 	KpResScr *scr; /* the rebuilds from Remastered's own formats (NULL: the profile has no tables for them) */
 	Map seen;    /* the names read: their status and source */
 	uint8_t *install_verified; /* per profile file (KpDefsProfile.files): its install copy's SHA-256 matched once */
+	int audio_reencoded; /* the install's executable is a build whose CD archives hold the audio compressed again */
 };
 
 struct KpResStream {
@@ -214,6 +216,32 @@ static int find_file(const char *dir, const char *name, char *out, size_t size)
 		if (file_exists(out)) return 1;
 	}
 	return find_any_case(dir, name, out, size);
+}
+
+/* Whether dir holds a folder named name, in any case (find_file's tries, then a scan): a Remastered install's CASC store
+ * is its Data folder. */
+static int dir_exists(const char *dir, const char *name)
+{
+	char path[KP_RES_PATH];
+	struct dirent *e;
+	DIR *d, *sub;
+	int found = 0;
+	snprintf(path, sizeof path, "%s/%s", dir, name);
+	if ((sub = opendir(path)) != NULL) {
+		closedir(sub);
+		return 1;
+	}
+	if (strchr(name, '/') || !(d = opendir(dir))) return 0;
+	while (!found && (e = readdir(d)) != NULL) {
+		if (kp_ascii_casecmp(e->d_name, name) != 0) continue;
+		snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+		if ((sub = opendir(path)) != NULL) {
+			closedir(sub);
+			found = 1;
+		}
+	}
+	closedir(d);
+	return found;
 }
 
 #define BUILD_INFO_MAX (1u << 20)
@@ -409,14 +437,18 @@ const char *kp_res_status_name(KpResStatus status)
 KpResSourceKind kp_res_detect(const char *dir, const KpDefsProfile *profile)
 {
 	char path[KP_RES_PATH];
+	int build_info, archives;
 	if (!profile) profile = &kp_defs_bw_1_17_0_1;
 	if (find_file(dir, "koprulu.mpq", path, sizeof path) || find_file(dir, "koprulu-core.mpq", path, sizeof path))
 		return KP_RES_SOURCE_REPACK;
-	if (find_file(dir, ".build.info", path, sizeof path)) return KP_RES_SOURCE_CASC;
-	if (find_file(dir, profile->executable, path, sizeof path)
-		|| (profile->archive_count > 0 && find_file(dir, profile->archives[0].name, path, sizeof path)))
-		return KP_RES_SOURCE_MPQ;
-	return KP_RES_SOURCE_NONE;
+	build_info = find_file(dir, ".build.info", path, sizeof path);
+	archives = find_file(dir, profile->executable, path, sizeof path)
+		|| (profile->archive_count > 0 && find_file(dir, profile->archives[0].name, path, sizeof path));
+	/* A .build.info is the Battle.net app's and Remastered's has the CASC store beside it, its Data folder; the classic
+	 * 1.18.8 the app installed (docs/research/classic-118.md) has the archives and no Data: that one is a classic install.
+	 * A .build.info alone is Remastered's (its open says what is wrong). */
+	if (build_info && (dir_exists(dir, "Data") || !archives)) return KP_RES_SOURCE_CASC;
+	return archives ? KP_RES_SOURCE_MPQ : KP_RES_SOURCE_NONE;
 }
 
 /* The status a listing names a file by (the source's), or -1. */
@@ -696,12 +728,13 @@ static int open_mpq_install(KpRes *r, const char *dir, char *err, size_t err_siz
 			continue;
 		}
 		if (!(slot->mpq = kp_mpq_open(slot->path, 0, err, err_size))) return -1;
+		slot->campaign = strcmp(a->role, "campaign") == 0;
 		r->archive_names[r->archive_count++] = a->name;
 	}
 	return 0;
 }
 
-static void say_executable_build(const KpRes *r);
+static void note_executable_build(KpRes *r);
 
 KpRes *kp_res_open(const char *const *dirs, int count, const KpResConfig *config, char *err, size_t err_size)
 {
@@ -739,7 +772,7 @@ KpRes *kp_res_open(const char *const *dirs, int count, const KpResConfig *config
 		}
 		r->install = kind;
 		snprintf(r->install_dir, sizeof r->install_dir, "%s", dir);
-		if (kind == KP_RES_SOURCE_MPQ) say_executable_build(r);
+		if (kind == KP_RES_SOURCE_MPQ) note_executable_build(r);
 		if (kind == KP_RES_SOURCE_CASC ? !(r->casc = kp_casc_open(dir, err, err_size)) : open_mpq_install(r, dir, err, err_size) != 0) {
 			kp_res_close(r);
 			return NULL;
@@ -819,15 +852,17 @@ uint8_t *kp_res_executable(KpRes *r, size_t *size, const KpDefsExecutable **buil
 	return read_executable(r, size, build, err, err_size);
 }
 
-/* Says which build an install's executable is when it is not the profile's own: the data is read the same (the
- * profile's manifest holds for it), and the log is where a report of a game that does not start is read. */
-static void say_executable_build(const KpRes *r)
+/* Notes which build an install's executable is: said when it is not the profile's own (the data is read the same, the
+ * profile's manifest holds for it; the log is where a report of a game that does not start is read), and whether its CD
+ * archives hold the audio compressed again (KpDefsExecutable.audio_reencoded; played_status). */
+static void note_executable_build(KpRes *r)
 {
 	char err[KP_RES_MESSAGE];
 	const KpDefsExecutable *build = NULL;
 	size_t size = 0;
 	uint8_t *exe = read_executable(r, &size, &build, err, sizeof err);
 	if (exe && build != r->profile->executables) say(r, "res: %s is the %s build: its data is the profile's", r->profile->executable, build->version);
+	r->audio_reencoded = exe && build->audio_reencoded;
 	free(exe);
 }
 
@@ -1002,6 +1037,17 @@ static uint8_t *read_casc(KpRes *r, const char *key, int exact, size_t *size, Kp
 	return NULL;
 }
 
+/* The status of an install's archive's copy of a file the manifest lists, whose size matches: exact, or equivalent for
+ * a recording of the CDs' archives of a build that holds them compressed again (the same recording, the manifest's
+ * size, other bytes: no digest of it is the manifest's, so a repack's listing is not checked against it either). The
+ * simulation reads no audio. */
+static KpResStatus played_status(const KpRes *r, int archive, const char *key)
+{
+	if (r->audio_reencoded && r->archives[archive].campaign && kp_ascii_ends_with(key, ".wav") && !simulation_input(key))
+		return KP_RES_EQUIVALENT;
+	return KP_RES_EXACT;
+}
+
 static uint8_t *read_mpq(KpRes *r, const char *key, size_t *size, KpResStatus *status, char *source, char *err, size_t err_size)
 {
 	char name[KP_RES_NAME];
@@ -1034,7 +1080,7 @@ static uint8_t *read_mpq(KpRes *r, const char *key, size_t *size, KpResStatus *s
 			*status = KP_RES_REFUSED;
 			return NULL;
 		} else {
-			*status = KP_RES_EXACT;
+			*status = played_status(r, k, key);
 		}
 		*size = got;
 		return b;
@@ -1195,7 +1241,7 @@ static KpResStream *open_file(KpRes *r, const char *name, int own, uint64_t *siz
 			seen(r, key, KP_RES_REFUSED, r->archive_names[k]);
 			goto fail;
 		}
-		seen(r, key, in ? KP_RES_EXACT : KP_RES_UNLISTED, r->archive_names[k]);
+		seen(r, key, in ? played_status(r, k, key) : KP_RES_UNLISTED, r->archive_names[k]);
 		record(r, name, KP_RES_RECORD_OPENED, NULL, 0);
 		return s;
 	}

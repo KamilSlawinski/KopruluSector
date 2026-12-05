@@ -9,13 +9,20 @@
     "sha256": "94dea44898a3934cdfae2a8149c0044db8ad1af4b4bc54306cdca3b1612d6ed0",
     "map_key_va": "0x4eec90"
   },
-  "other_builds_provenance": "docs/research/classic-1161.md: builds of the same executable whose archives the profile's manifest holds to the byte for every file the game reads (the game's own tables in the executable are byte-equal too); map_key_va: where the build keeps Blizzard's map signature modulus (kp_map_class.h), found by its bytes",
+  "other_builds_provenance": "docs/research/classic-1161.md, docs/research/classic-118.md: builds of the same executable whose archives the profile's manifest holds to the byte for every file the game reads, but for the audio of a build marked audio_reencoded (the same recordings compressed again, the same sizes; kp_convert verify checks their sizes only); the game's own tables in the executable are byte-equal too; map_key_va: where the build keeps Blizzard's map signature modulus (kp_map_class.h), found by its bytes",
   "other_builds": [
     {
       "version": "1.16.1",
       "size": 1220608,
       "sha256": "ad6b58b27b8948845ccfa69bcfcc1b10d6aa7a27a371ee3e61453925288c6a46",
       "map_key_va": "0x5007d8"
+    },
+    {
+      "version": "1.18.8",
+      "size": 8101864,
+      "sha256": "339d0a5340fe385eaa4d4f7f7e61dba4f62af0d976be4a459d380ccee488f516",
+      "map_key_va": "0xa4fbe0",
+      "audio_reencoded": true
     }
   ],
   "archives": [

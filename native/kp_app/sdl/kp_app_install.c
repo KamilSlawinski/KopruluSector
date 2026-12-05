@@ -81,7 +81,7 @@ static int ask(KpApp *a, const char *text)
 	".build.info and Data."
 #define TEXT_NOT_AN_INSTALL                                                                                         \
 	"That folder holds no StarCraft install the game can read.\n\nChoose the folder with StarCraft.exe and the .mpq "   \
-	"archives (1.17.0.1), or StarCraft: Remastered's, the one with .build.info and Data."
+	"archives (1.17.0.1, 1.16.1 or 1.18.8), or StarCraft: Remastered's, the one with .build.info and Data."
 #define TEXT_NO_DIALOG                                                                                              \
 	"The folder dialog cannot be shown on this system (" /* SDL's reason follows */
 

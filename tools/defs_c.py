@@ -380,12 +380,15 @@ def render_header() -> str:
         "",
         "/* A build of the profile's executable: its size and SHA-256 (lower-case hexadecimal), and where it keeps Blizzard's",
         " * map signature modulus (kp_map_class.h). The profile's own build is the first; the others are builds whose archives",
-        " * hold every file the game reads to the byte (docs/research/classic-1161.md). */",
+        " * hold every file the game reads to the byte (docs/research/classic-1161.md), but for the audio when audio_reencoded:",
+        " * a build whose CD archives hold the same recordings compressed again, with other bytes and the same sizes (kp_res",
+        " * reads them as equivalent, not exact; docs/research/classic-118.md). */",
         "typedef struct {",
         "\tconst char *version;",
         "\tuint32_t size;",
         "\tconst char *sha256;",
         "\tuint32_t map_key_va;",
+        "\tint audio_reencoded;",
         "} KpDefsExecutable;",
         "",
         "typedef struct {",
@@ -456,7 +459,7 @@ def render_profile(profile_id: str) -> str:
             raise ValueError(f"{profile_id}: executable build {b['version']!r} repeats a digest or lacks its fields")
         seen.add(b["sha256"])
     lines += ["};", "", "static const KpDefsExecutable EXECUTABLES[] = {"]
-    lines += [f"\t{{ {c_string(b['version'])}, {b['size']}u, {c_string(b['sha256'])}, {int(b['map_key_va'], 16):#x}u }}," for b in builds]
+    lines += [f"\t{{ {c_string(b['version'])}, {b['size']}u, {c_string(b['sha256'])}, {int(b['map_key_va'], 16):#x}u, {int(bool(b.get('audio_reencoded', False)))} }}," for b in builds]
     lines += ["};", ""]
     blobs = tables()
     for fourcc, data in blobs:
