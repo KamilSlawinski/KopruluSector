@@ -30,7 +30,9 @@ two things: a way to be told where the data is, and a way to put the data into t
    the APK's, `kp_app_files.c`; the question and the wait, `kp_app_install.c`) and the SDLActivity patches of
    `tools/native/android_app.sh` (`kpTreePick`, `kpTreeResult`, `kpTreeUse`, `kpTreeOpen`; `TEMPLATE_EDITION` 7), called
    through the JNI bridge the player already has (`kp_app_android_call`).
-3. **`kp_convert package PACKAGE.apk|.ipa` puts the repack into a built, data-free package (M2).** The files a platform plays
+3. **`kp_convert package PACKAGE.apk|.ipa` puts the repack into a built, data-free package (M2);** a web player's zip takes
+   the same command, `generated/repack/` beside its `index.html` and no signature ([ADR 0030](0030-players-without-data-web.md),
+   decision 6). The files a platform plays
    from are appended to the archive's entries as they are, stored (an APK's assets are read in place by StormLib, and the
    groups are compressed already): `assets/generated/repack/NAME` in an APK, `Payload/APP.app/data/generated/repack/NAME` in an
    IPA (`APP` read from the archive's `Payload/*.app/Info.plist`). The package is written beside its target and renamed over

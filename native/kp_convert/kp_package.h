@@ -1,11 +1,13 @@
 /*
- * kp_convert package (ADR 0031): the player's repack put into a release's data-free APK or IPA, so that the game's
- * mobile app needs no build environment. The files the platform plays from (the same choice tools/product.sh makes for
- * a bundle) are appended to the archive's entries as they are, stored uncompressed (an APK's assets are read in place
- * by StormLib, ADR 0018; the groups are compressed already): assets/generated/repack/NAME in an APK, which is signed
- * again afterwards (kp_apk_sign.h); Payload/APP.app/data/generated/repack/NAME in an IPA, which a sideloading tool
- * signs. The archive is minizip's (zlib's contrib), nothing is copied through a temporary folder: the package is
- * written beside its target and renamed over it when it is whole.
+ * kp_convert package (ADR 0031, ADR 0030): the player's repack put into a release's data-free APK, IPA or web zip, so that
+ * the game's mobile app needs no build environment and the web player comes with its data. The files the platform plays
+ * from (the same choice tools/product.sh makes for a bundle) are appended to the archive's entries as they are, stored
+ * uncompressed (an APK's assets are read in place by StormLib, ADR 0018; the groups are compressed already):
+ * assets/generated/repack/NAME in an APK, which is signed again afterwards (kp_apk_sign.h); Payload/APP.app/data/generated/repack/NAME
+ * in an IPA, which a sideloading tool signs; [DIR/]generated/repack/NAME in a web zip, beside its index.html, with the
+ * generated/web_sizes.txt the page reads and a note that the folder holds data (the zip is still served by a server that
+ * answers Range requests: kp_convert serve). The archive is minizip's (zlib's contrib), nothing is copied through a
+ * temporary folder: the package is written beside its target and renamed over it when it is whole.
  */
 #ifndef KP_PACKAGE_H
 #define KP_PACKAGE_H
@@ -45,7 +47,7 @@ char **kp_package_select(const char *folder, const KpPackageSelect *s, int *coun
 void kp_package_free(char **names, int count);
 
 typedef struct {
-	const char *package; /* the data-free .apk, or .ipa (anything else: an IPA's layout) */
+	const char *package; /* the data-free .apk, the .ipa (anything else: an IPA's layout) or, for the web, the release's web .zip */
 	const char *out;     /* the result: by default the package's name with -with-data before the extension */
 	const char *repack;  /* the repack's folder (kp_package_repack_folder) */
 	const char *key;     /* an APK's signing key file (kp_apk_key_load; made when it is not there); NULL: koprulu-android.key */

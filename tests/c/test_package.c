@@ -1,7 +1,7 @@
 /*
  * kp_convert package (native/kp_convert/kp_package.c, kp_apk_sign.c; ADR 0031): the files a package of each platform
  * carries, the signing key and micro-ecc's deterministic signature, an APK's v2 signature made and checked (and broken by a changed
- * byte), the repack put into an APK and an IPA as stored entries with the old entries where they were, and what the
+ * byte), the repack put into an APK, an IPA and a web zip as stored entries with the old entries where they were, and what the
  * command refuses. Built with KP_ENCODERS only (the host's tools, CMakeLists.txt); elsewhere its tests skip. The
  * signature is checked by Android's own verifier (apksigner) by hand: tools/release.sh runs it over the release's APK.
  */
@@ -22,6 +22,7 @@
 #include "kp_apk_sign.h"
 #include "kp_fs.h"
 #include "kp_package.h"
+#include "kp_serve.h"
 #include "kp_sha256.h"
 #include "uECC.h"
 
@@ -618,7 +619,7 @@ static void package_refuses_what_is_not_its_package(KpT *T)
 	c.select.platform = KP_PACKAGE_ANDROID;
 	kp_t_ok(T, kp_package_write(&c, &rep, err, sizeof err) != 0 && strstr(err, "iOS") != NULL, "an IPA for Android: %s", err);
 	c.select.platform = KP_PACKAGE_WEB;
-	kp_t_ok(T, kp_package_write(&c, &rep, err, sizeof err) != 0, "the web has no package");
+	kp_t_ok(T, kp_package_write(&c, &rep, err, sizeof err) != 0 && strstr(err, "web player") != NULL, "a zip with no web player: %s", err);
 	join(T, path, sizeof path, dir, "text.apk");
 	write_pattern(T, path, 5000, 1);
 	c.package = path;
@@ -672,6 +673,155 @@ static void package_refuses_over_4_gb(KpT *T)
 #endif
 }
 
+/* The text of an archive's entry, NUL terminated (released at the end); NULL when there is none. */
+static char *entry_text(KpT *T, const char *path, const char *name, size_t *size)
+{
+	uint8_t *b = entry(T, path, name, size, NULL);
+	if (b) b[*size] = 0; /* entry() allocates a byte more */
+	return (char *)b;
+}
+
+/* Whether the web zip holds the repack's group by the name, stored and as it is in the repack. */
+static void web_entry_is_group(KpT *T, const char *zip, const char *root, const char *repack, const char *group)
+{
+	char entry_name[256], file[KP_T_PATH], err[256];
+	size_t size = 0, want_size = 0;
+	int method = -1;
+	uint8_t *got, *want;
+	snprintf(entry_name, sizeof entry_name, "%sgenerated/repack/%s", root, group);
+	snprintf(file, sizeof file, "%s/%s", repack, group);
+	got = entry(T, zip, entry_name, &size, &method);
+	want = kp_fs_read(file, &want_size, err, sizeof err);
+	kp_t_ok(T, got && want && size == want_size && memcmp(got, want, size) == 0 && method == 0, "%s is in, stored, as it is", entry_name);
+	free(want);
+}
+
+static void web_entry_is_absent(KpT *T, const char *zip, const char *root, const char *group)
+{
+	char entry_name[256];
+	size_t size;
+	snprintf(entry_name, sizeof entry_name, "%sgenerated/repack/%s", root, group);
+	kp_t_ok(T, entry(T, zip, entry_name, &size, NULL) == NULL, "%s is left out", entry_name);
+}
+
+static void package_puts_the_repack_into_a_web_zip(KpT *T)
+{
+	static const char *const GROUPS[] = { "core", "music", "terran-terran01", "cinematics", "cinematics-hd2", "hd2", "hd2-astc", "ui-hd2",
+		"portraits", "locale-ruru", NULL };
+	static const char *const FOLDER[] = { "koprulu-test-web/", "koprulu-test-web/index.html", "koprulu-test-web/koprulu.js",
+		"koprulu-test-web/koprulu.wasm", "koprulu-test-web/README.txt" };
+	static const char *const FLAT[] = { "index.html", "koprulu.wasm" };
+	size_t sizes[5] = { 0, 300, 4000, 5000, 600 };
+	const char *dir = kp_t_temp_dir(T, NULL);
+	const char *repack = make_repack(T, GROUPS, NULL);
+	char zip[KP_T_PATH], out[KP_T_PATH], err[256], *text, *want;
+	const char *root = "koprulu-test-web/";
+	KpPackageConfig c;
+	KpPackageReport rep;
+	size_t size = 0, want_size = 0;
+	uint32_t cd;
+	int groups = 0;
+	join(T, zip, sizeof zip, dir, "koprulu-test-web.zip");
+	make_zip(T, zip, FOLDER, sizes, 5);
+	cd = cd_offset(T, zip);
+	memset(&c, 0, sizeof c);
+	c.package = zip;
+	c.repack = repack;
+	c.select.platform = KP_PACKAGE_WEB;
+	kp_t_eq(T, kp_package_write(&c, &rep, err, sizeof err), 0, "packaged: %s", err);
+	snprintf(out, sizeof out, "%s/koprulu-test-web-with-data.zip", dir);
+	kp_t_eq_str(T, rep.out, out, "the default name");
+	kp_t_eq(T, rep.files, 8, "the core, the music, the mission, HD2 with its interface and portraits, the HD2 movies, the language");
+	kp_t_ok(T, !rep.signed_apk && !rep.key_created, "a web zip is not signed, and no key is made");
+	kp_t_ok(T, strstr(rep.summary, "HD hd2, interface, portraits") != NULL && strstr(rep.summary, "ruru") != NULL, "said: %s", rep.summary);
+	kp_t_ok(T, same_prefix(T, zip, out, cd), "the old entries are where they were");
+	kp_t_ok(T, entry_is_pattern(T, out, "koprulu-test-web/koprulu.wasm", 5000, 3), "the module as it was");
+	web_entry_is_group(T, out, root, repack, "koprulu-core.mpq");
+	web_entry_is_group(T, out, root, repack, "koprulu-music.mpq");
+	web_entry_is_group(T, out, root, repack, "koprulu-terran-terran01.mpq");
+	web_entry_is_group(T, out, root, repack, "koprulu-hd2.mpq");
+	web_entry_is_group(T, out, root, repack, "koprulu-ui-hd2.mpq");
+	web_entry_is_group(T, out, root, repack, "koprulu-portraits.mpq");
+	web_entry_is_group(T, out, root, repack, "koprulu-cinematics-hd2.mpq");
+	web_entry_is_group(T, out, root, repack, "koprulu-locale-ruru.mpq");
+	web_entry_is_absent(T, out, root, "koprulu-cinematics.mpq"); /* auto: the HD2 movies, not both */
+	web_entry_is_absent(T, out, root, "koprulu-hd2-astc.mpq");   /* a phone's set */
+	web_entry_is_absent(T, out, root, "other.mpq");              /* no group */
+	/* what the page reads to fetch by ranges is what kp_convert serve answers for this repack (the choice is the same) */
+	text = entry_text(T, out, "koprulu-test-web/generated/web_sizes.txt", &size);
+	want = kp_serve_folder_sizes(repack, &groups, &want_size, err, sizeof err);
+	kp_t_ok(T, text && want && size == want_size && memcmp(text, want, size) == 0, "web_sizes.txt is the server's: %s", text ? text : "(none)");
+	kp_t_ok(T, text && strstr(text, "generated/repack/koprulu-hd2.mpq ") && strstr(text, "generated/repack/koprulu-cinematics-hd2.mpq ") &&
+		!strstr(text, "koprulu-core.mpq"), "the ranged groups only");
+	free(want);
+	text = entry_text(T, out, "koprulu-test-web/README-with-data.txt", &size);
+	kp_t_ok(T, text && strstr(text, "HOLDS GAME DATA") && strstr(text, "kp_convert serve"), "the note says the folder holds data");
+	/* a package that holds the repack is not packaged again, and the failed run leaves no half package */
+	c.package = out;
+	kp_t_ok(T, kp_package_write(&c, &rep, err, sizeof err) != 0 && strstr(err, "already holds") != NULL, "twice: %s", err);
+	{
+		char again[KP_T_PATH];
+		uint64_t file_size;
+		snprintf(again, sizeof again, "%s/koprulu-test-web-with-data-with-data.zip.part", dir);
+		kp_t_ok(T, kp_fs_size(again, &file_size) != 0, "no half package is left");
+	}
+	/* a player at the archive's top, the choice following --cinematics and --locales */
+	join(T, zip, sizeof zip, dir, "flat.zip");
+	join(T, out, sizeof out, dir, "flat-out.zip");
+	make_zip(T, zip, FLAT, sizes + 3, 2);
+	c.package = zip;
+	c.out = out;
+	c.select.cinematics = "none";
+	c.select.locales = "none";
+	kp_t_eq(T, kp_package_write(&c, &rep, err, sizeof err), 0, "a player at the top: %s", err);
+	kp_t_eq(T, rep.files, 6, "no movies, no language");
+	web_entry_is_group(T, out, "", repack, "koprulu-core.mpq");
+	web_entry_is_group(T, out, "", repack, "koprulu-hd2.mpq");
+	web_entry_is_absent(T, out, "", "koprulu-cinematics-hd2.mpq");
+	text = entry_text(T, out, "generated/web_sizes.txt", &size);
+	kp_t_ok(T, text && strstr(text, "koprulu-hd2.mpq") && !strstr(text, "cinematics"), "no movies in the sizes: %s", text ? text : "(none)");
+	kp_t_ok(T, entry_text(T, out, "README-with-data.txt", &size) != NULL, "the note at the top");
+}
+
+static void package_refuses_what_is_not_a_web_player(KpT *T)
+{
+	static const char *const APART[] = { "a/index.html", "b/koprulu.wasm" };
+	static const char *const DEEP[] = { "x/y/index.html", "x/y/koprulu.wasm" };
+	static const char *const NO_MODULE[] = { "koprulu-test-web/index.html" };
+	static const char *const GROUPS[] = { "core", NULL };
+	size_t sizes[2] = { 10, 20 };
+	const char *dir = kp_t_temp_dir(T, NULL);
+	const char *repack = make_repack(T, GROUPS, NULL);
+	char path[KP_T_PATH], out[KP_T_PATH], err[256];
+	KpPackageConfig c;
+	KpPackageReport rep;
+	uint64_t file_size;
+	memset(&c, 0, sizeof c);
+	c.repack = repack;
+	c.select.platform = KP_PACKAGE_WEB;
+	join(T, out, sizeof out, dir, "out.zip");
+	c.out = out;
+	join(T, path, sizeof path, dir, "apart.zip");
+	make_zip(T, path, APART, sizes, 2);
+	c.package = path;
+	kp_t_ok(T, kp_package_write(&c, &rep, err, sizeof err) != 0 && strstr(err, "one folder") != NULL, "index.html and the module apart: %s", err);
+	join(T, path, sizeof path, dir, "deep.zip");
+	make_zip(T, path, DEEP, sizes, 2);
+	kp_t_ok(T, kp_package_write(&c, &rep, err, sizeof err) != 0 && strstr(err, "one folder") != NULL, "a player two folders down: %s", err);
+	join(T, path, sizeof path, dir, "nomodule.zip");
+	make_zip(T, path, NO_MODULE, sizes, 1);
+	kp_t_ok(T, kp_package_write(&c, &rep, err, sizeof err) != 0 && strstr(err, "one folder") != NULL, "no module: %s", err);
+	join(T, path, sizeof path, dir, "player.apk");
+	make_zip(T, path, APART, sizes, 2);
+	c.package = path;
+	kp_t_ok(T, kp_package_write(&c, &rep, err, sizeof err) != 0 && strstr(err, "APK") != NULL, "an APK for the web: %s", err);
+	join(T, path, sizeof path, dir, "text.zip");
+	write_pattern(T, path, 5000, 1);
+	c.package = path;
+	kp_t_ok(T, kp_package_write(&c, &rep, err, sizeof err) != 0 && strstr(err, "no zip archive") != NULL, "a file that is no zip: %s", err);
+	kp_t_ok(T, kp_fs_size(out, &file_size) != 0, "nothing was written");
+}
+
 #else
 #define SKIPPED(name) \
 	static void name(KpT *T) { kp_t_skip(T, "built without KP_ENCODERS"); }
@@ -685,6 +835,8 @@ SKIPPED(key_file_is_made_once_and_kept)
 SKIPPED(apk_signature_is_made_and_checked)
 SKIPPED(package_puts_the_repack_into_an_apk)
 SKIPPED(package_puts_the_repack_into_an_ipa)
+SKIPPED(package_puts_the_repack_into_a_web_zip)
+SKIPPED(package_refuses_what_is_not_a_web_player)
 SKIPPED(package_refuses_what_is_not_its_package)
 SKIPPED(package_refuses_over_4_gb)
 #endif
@@ -700,7 +852,9 @@ static const KpTest TESTS[] = {
 	{ "apk_signature_is_made_and_checked", apk_signature_is_made_and_checked, 0 },
 	{ "package_puts_the_repack_into_an_apk", package_puts_the_repack_into_an_apk, 0 },
 	{ "package_puts_the_repack_into_an_ipa", package_puts_the_repack_into_an_ipa, 0 },
+	{ "package_puts_the_repack_into_a_web_zip", package_puts_the_repack_into_a_web_zip, 0 },
 	{ "package_refuses_what_is_not_its_package", package_refuses_what_is_not_its_package, 0 },
+	{ "package_refuses_what_is_not_a_web_player", package_refuses_what_is_not_a_web_player, 0 },
 	{ "package_refuses_over_4_gb", package_refuses_over_4_gb, 0 },
 };
 

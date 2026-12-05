@@ -56,6 +56,17 @@ The page fetches the repack's core (about 50 MB), then the HD art, the cinematic
 asks. The server listens on this machine only unless `--host` says otherwise, and the repack is read in place, never
 copied ([ADR 0030](docs/adr/0030-players-without-data-web.md)).
 
+If you would rather have one folder to move or to put on a web server of your own, `package` puts the repack into the
+zip, as it does into a phone's package (`kp_convert repack /path/to/StarCraft --for web` makes the repack for it):
+
+```bash
+kp_convert package koprulu-<version>-web.zip --repack generated/repack   # writes koprulu-<version>-web-with-data.zip
+```
+
+Unpack it and run `kp_convert serve` on the folder (the repack inside it is used), or serve the folder with any server
+that answers HTTP Range requests; the browser cannot play it from `file://`. The result holds your copy of the game's
+data: do not share it or put it on a public server.
+
 **On a phone, from a release.** `koprulu-<version>-android.zip` holds an APK (Android 7.0 or later, 64-bit Arm, signed by
 the project's key) and `koprulu-<version>-ios.zip` an IPA (iOS 15 or later), both with no data. Make the repack of your own
 install with the converter of your computer, then give it to the player in either way; no Android SDK, NDK or Xcode is

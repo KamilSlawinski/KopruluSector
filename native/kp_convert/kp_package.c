@@ -17,6 +17,7 @@
 
 #include "kp_apk_sign.h"
 #include "kp_fs.h"
+#include "kp_serve.h"
 #include "kp_work.h"
 
 #define PATH 1024
@@ -241,9 +242,25 @@ char **kp_package_select(const char *folder, const KpPackageSelect *s, int *coun
 /* --- the archive --- */
 
 typedef struct {
-	char app[256];    /* an IPA's "Payload/NAME.app" */
-	int v1_signature; /* an APK has a META-INF/NAME.SF entry */
+	char app[256];        /* an IPA's "Payload/NAME.app" */
+	int v1_signature;     /* an APK has a META-INF/NAME.SF entry */
+	char index_root[256]; /* a web player's folder in the archive, where its index.html is: "" or "NAME/" */
+	char wasm_root[256];  /* and where its koprulu.wasm is */
+	int has_index, has_wasm;
 } Scan;
+
+/* Whether the entry name is file at the archive's top or one folder down ("FILE", "DIR/FILE"): 1 with "" or "DIR/" in root. */
+static int web_root_of(const char *name, const char *file, char *root, size_t size)
+{
+	size_t n = strlen(name), m = strlen(file), dir;
+	if (n < m || strcmp(name + n - m, file) != 0) return 0;
+	dir = n - m;
+	if (dir > 0 && (name[dir - 1] != '/' || memchr(name, '/', dir - 1) != NULL)) return 0;
+	if (dir >= size) return 0;
+	memcpy(root, name, dir);
+	root[dir] = 0;
+	return 1;
+}
 
 static void fill_file_functions(zlib_filefunc64_def *ff)
 {
@@ -283,6 +300,8 @@ static int scan_archive(const char *path, Scan *out, char *err, size_t err_size)
 			memcpy(out->app, name, (size_t)(slash - name));
 			out->app[slash - name] = 0;
 		}
+		if (!out->has_index) out->has_index = web_root_of(name, "index.html", out->index_root, sizeof out->index_root);
+		if (!out->has_wasm) out->has_wasm = web_root_of(name, "koprulu.wasm", out->wasm_root, sizeof out->wasm_root);
 	}
 	unzClose(u);
 	if (rc != UNZ_END_OF_LIST_OF_FILE) {
@@ -321,9 +340,84 @@ static void say_entry(const KpPackageConfig *c, const char *entry)
 	c->log(c->log_ctx, line);
 }
 
-/* The files of the repack appended to the archive as stored entries named prefix + name: 0, or -1 with the reason. */
+/* A file the package gets that is made, not read from the repack: the whole entry's name, and its text. */
+typedef struct {
+	char entry[PATH];
+	const char *text;
+	char *owned; /* the text's allocation, or NULL when it is a literal */
+	size_t size;
+} Extra;
+
+/* The note a web package carries: its own README.txt says the release holds no data, which stops being true of this package. */
+#define WEB_NOTE \
+	"THIS FOLDER HOLDS GAME DATA.\n\n" \
+	"kp_convert package put the repack of your own copy of StarCraft into this web player: generated/repack, and\n" \
+	"generated/web_sizes.txt, which the page reads to know the groups it fetches by ranges. The data is Blizzard's:\n" \
+	"do not share this folder and do not put it on a public server. The README.txt beside this note says the player\n" \
+	"holds no data; that was true of the release's archive, not of this package.\n\n" \
+	"Play: run   kp_convert serve .   in this folder and open the address it prints. Another web server works too if\n" \
+	"it answers HTTP Range requests and serves this folder as it is (the browser cannot play it from file://).\n"
+
+/* A web package's two made files, the player's folder in the archive being root (its index.html's): generated/web_sizes.txt,
+ * the text kp_convert serve answers for it from the repack folder, here of the files the package carries, and the note. 0
+ * (release them with release_extras), or -1 with the reason. */
+static int web_extras(const char *folder, char *const *names, int count, const char *root, Extra extra[2], char *err, size_t err_size)
+{
+	uint64_t *sizes = (uint64_t *)calloc((size_t)count + 1, sizeof *sizes);
+	int k, ok = sizes != NULL;
+	memset(extra, 0, 2 * sizeof *extra);
+	if (!ok) snprintf(err, err_size, "out of memory");
+	for (k = 0; ok && k < count; k++) {
+		char path[PATH];
+		snprintf(path, sizeof path, "%s/%s", folder, names[k]);
+		if (kp_fs_size(path, &sizes[k]) != 0) {
+			snprintf(err, err_size, "cannot read %s", path);
+			ok = 0;
+		}
+	}
+	if (ok) {
+		extra[0].owned = kp_serve_sizes((const char *const *)names, sizes, count, &extra[0].size);
+		extra[0].text = extra[0].owned;
+		if (!extra[0].owned) {
+			snprintf(err, err_size, "out of memory");
+			ok = 0;
+		}
+	}
+	free(sizes);
+	if (ok) {
+		snprintf(extra[0].entry, sizeof extra[0].entry, "%sgenerated/web_sizes.txt", root);
+		snprintf(extra[1].entry, sizeof extra[1].entry, "%sREADME-with-data.txt", root);
+		extra[1].text = WEB_NOTE;
+		extra[1].size = strlen(WEB_NOTE);
+	}
+	return ok ? 0 : -1;
+}
+
+static void release_extras(Extra extra[2])
+{
+	free(extra[0].owned);
+	free(extra[1].owned);
+}
+
+/* A stored entry started in the archive: 0, or -1 with the reason (a name the archive holds already included). */
+static int begin_entry(zipFile z, const zip_fileinfo *info, const char *archive, const char *entry, char *err, size_t err_size)
+{
+	if (zipAlreadyThere(z, entry) != 0) {
+		snprintf(err, err_size, "%s already holds %s (start from the release's data-free package)", archive, entry);
+		return -1;
+	}
+	if (zipOpenNewFileInZip4_64(z, entry, info, NULL, 0, NULL, 0, NULL, 0, 0, 0, -MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY, NULL, 0, 0,
+		0, 0) != ZIP_OK) {
+		snprintf(err, err_size, "cannot add %s to %s", entry, archive);
+		return -1;
+	}
+	return 0;
+}
+
+/* The files of the repack appended to the archive as stored entries named prefix + name, then the made files: 0, or -1 with the
+ * reason. */
 static int append_files(const KpPackageConfig *c, const char *archive, const char *folder, const char *prefix, char *const *names,
-	int count, char *err, size_t err_size)
+	int count, const Extra *extras, int extra_count, char *err, size_t err_size)
 {
 	zlib_filefunc64_def ff;
 	zip_fileinfo info;
@@ -346,21 +440,12 @@ static int append_files(const KpPackageConfig *c, const char *archive, const cha
 		size_t n;
 		snprintf(path, sizeof path, "%s/%s", folder, names[k]);
 		snprintf(entry, sizeof entry, "%s%s", prefix, names[k]);
-		if (zipAlreadyThere(z, entry) != 0) {
-			snprintf(err, err_size, "%s already holds %s (start from the release's data-free package)", archive, entry);
-			ok = 0;
-			break;
-		}
 		if (!(f = fopen(path, "rb"))) {
 			snprintf(err, err_size, "cannot read %s", path);
 			ok = 0;
 			break;
 		}
-		if (zipOpenNewFileInZip4_64(z, entry, &info, NULL, 0, NULL, 0, NULL, 0, 0, 0, -MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY,
-			NULL, 0, 0, 0, 0) != ZIP_OK) {
-			snprintf(err, err_size, "cannot add %s to %s", entry, archive);
-			ok = 0;
-		}
+		if (begin_entry(z, &info, archive, entry, err, err_size) != 0) ok = 0;
 		while (ok && (n = fread(buf, 1, COPY_CHUNK, f)) > 0) {
 			if (zipWriteInFileInZip(z, buf, (unsigned)n) != ZIP_OK) {
 				snprintf(err, err_size, "cannot write %s into %s", entry, archive);
@@ -377,6 +462,18 @@ static int append_files(const KpPackageConfig *c, const char *archive, const cha
 			ok = 0;
 		}
 		if (ok) say_entry(c, entry);
+	}
+	for (k = 0; k < extra_count && ok; k++) {
+		if (begin_entry(z, &info, archive, extras[k].entry, err, err_size) != 0) {
+			ok = 0;
+		} else if (zipWriteInFileInZip(z, extras[k].text, (unsigned)extras[k].size) != ZIP_OK) {
+			snprintf(err, err_size, "cannot write %s into %s", extras[k].entry, archive);
+			ok = 0;
+		} else if (zipCloseFileInZip(z) != ZIP_OK) {
+			snprintf(err, err_size, "cannot close %s in %s", extras[k].entry, archive);
+			ok = 0;
+		}
+		if (ok) say_entry(c, extras[k].entry);
 	}
 	if (zipClose(z, NULL) != ZIP_OK && ok) {
 		snprintf(err, err_size, "cannot close %s", archive);
@@ -400,13 +497,16 @@ int kp_package_write(const KpPackageConfig *c, KpPackageReport *rep, char *err, 
 {
 	char folder[PATH], part[PATH + 8], prefix[PATH], path[PATH], **names;
 	int count = 0, k, apk = ends_nocase(c->package, ".apk"), threads = c->threads > 0 ? c->threads : kp_work_processors(), created = 0;
+	int web = c->select.platform == KP_PACKAGE_WEB, extra_count = 0;
 	uint64_t package_size, total, size;
 	Scan scan;
 	KpApkKey key;
 	KpPackageConfig use = *c;
+	Extra extras[2];
 	memset(rep, 0, sizeof *rep);
-	if (c->select.platform == KP_PACKAGE_WEB || apk != (c->select.platform == KP_PACKAGE_ANDROID)) {
-		snprintf(err, err_size, apk ? "an APK is Android's package" : "an IPA is iOS's package (the web plays from kp_convert serve)");
+	memset(extras, 0, sizeof extras);
+	if (web ? apk : apk != (c->select.platform == KP_PACKAGE_ANDROID)) {
+		snprintf(err, err_size, apk ? "an APK is Android's package" : "an IPA is iOS's package");
 		return -1;
 	}
 	if (!c->out) {
@@ -436,12 +536,20 @@ int kp_package_write(const KpPackageConfig *c, KpPackageReport *rep, char *err, 
 		kp_package_free(names, count);
 		return -1;
 	}
-	if (!apk && !scan.app[0]) {
+	if (!apk && !web && !scan.app[0]) {
 		snprintf(err, err_size, "%s holds no Payload/NAME.app/Info.plist: it is no IPA", c->package);
 		kp_package_free(names, count);
 		return -1;
 	}
-	snprintf(prefix, sizeof prefix, apk ? APK_PREFIX : "%s/data/generated/repack/", scan.app);
+	if (web && (!scan.has_index || !scan.has_wasm || strcmp(scan.index_root, scan.wasm_root) != 0)) {
+		snprintf(err, err_size, "%s holds no web player (index.html and koprulu.wasm in one folder): it is not the release's "
+			"koprulu-VERSION-web.zip", c->package);
+		kp_package_free(names, count);
+		return -1;
+	}
+	if (apk) snprintf(prefix, sizeof prefix, "%s", APK_PREFIX);
+	else if (web) snprintf(prefix, sizeof prefix, "%sgenerated/repack/", scan.index_root); /* beside index.html, where the page fetches it */
+	else snprintf(prefix, sizeof prefix, "%s/data/generated/repack/", scan.app);
 	for (k = 0, total = package_size; k < count; k++) {
 		snprintf(path, sizeof path, "%s/%s", folder, names[k]);
 		if (kp_fs_size(path, &size) != 0) {
@@ -452,11 +560,20 @@ int kp_package_write(const KpPackageConfig *c, KpPackageReport *rep, char *err, 
 		rep->data_bytes += size;
 		total += size + ENTRY_OVERHEAD + strlen(prefix) + strlen(names[k]);
 	}
+	if (web) total += 2 * ENTRY_OVERHEAD; /* the two made files: the sizes' and the note, both far under the room ZIP_LIMIT leaves */
 	if (total > ZIP_LIMIT) {
-		snprintf(err, err_size, "the package would be %.2f GB: an APK or an IPA cannot pass 4 GB (zip's limit): leave out the cinematics "
+		snprintf(err, err_size, "the package would be %.2f GB: a package cannot pass 4 GB (zip's limit): leave out the cinematics "
 			"(--cinematics none, or sd for the smaller set), or the languages (--locales none)", (double)total / 1e9);
 		kp_package_free(names, count);
 		return -1;
+	}
+	if (web) {
+		if (web_extras(folder, names, count, scan.index_root, extras, err, err_size) != 0) {
+			release_extras(extras);
+			kp_package_free(names, count);
+			return -1;
+		}
+		extra_count = 2;
 	}
 	if (apk) {
 		if (kp_apk_key_load(c->key ? c->key : DEFAULT_KEY, &key, &created, err, err_size) != 0) {
@@ -467,16 +584,18 @@ int kp_package_write(const KpPackageConfig *c, KpPackageReport *rep, char *err, 
 	}
 	snprintf(part, sizeof part, "%s.part", use.out);
 	if (copy_file(c->package, part, err, err_size) != 0 || (apk && kp_apk_unsign(part, err, err_size) < 0)
-		|| append_files(c, part, folder, prefix, names, count, err, err_size) != 0
+		|| append_files(c, part, folder, prefix, names, count, extras, extra_count, err, err_size) != 0
 		|| (apk && (kp_apk_sign(part, &key, threads, err, err_size) != 0 || kp_apk_verify(part, NULL, threads, err, err_size) != 0))
 		|| kp_fs_replace(part, use.out, err, err_size) != 0) {
 		remove(part);
+		release_extras(extras);
 		kp_package_free(names, count);
 		return -1;
 	}
 	rep->files = count;
 	rep->signed_apk = apk;
 	if (kp_fs_size(use.out, &size) == 0) rep->out_bytes = size;
+	release_extras(extras);
 	kp_package_free(names, count);
 	return 0;
 }

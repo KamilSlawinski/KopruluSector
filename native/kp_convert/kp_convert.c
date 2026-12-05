@@ -64,23 +64,27 @@
  *   serve PLAYER [--repack DIR] [--port N] [--host ADDR]
  *       the release's web player (ADR 0030: PLAYER, the folder of index.html, koprulu.js and koprulu.wasm, which holds no
  *       data) and the repack it plays from, on one address with HTTP Range requests (kp_serve.h): the repack folder
- *       (--repack: the folder of koprulu-core.mpq, or the one that holds generated/repack or repack; by default the
- *       working folder's generated/repack) is read in place, nothing is copied. It listens on 127.0.0.1 (--host: another
+ *       (--repack: the folder of koprulu-core.mpq, or the one that holds generated/repack or repack; by default
+ *       PLAYER's own generated/repack, which kp_convert package puts there, else the working folder's) is read in place,
+ *       nothing is copied. It listens on 127.0.0.1 (--host: another
  *       address, 0.0.0.0 for the local network), port 8793 (--port 0: any free one), and answers until it is stopped
  *
- *   package PACKAGE.apk|PACKAGE.ipa [--repack DIR] [--out FILE] [--key FILE] [--for android|ios|ios-sim] [--blocks astc|etc2]
- *           [--cinematics auto|none|sd|hd2|both] [--locales auto|none|LIST] [--threads N]
- *       the repack put into a release's data-free APK or IPA (ADR 0031; kp_package.h): PACKAGE is the release's
- *       koprulu-VERSION-android.apk or -ios.ipa, --repack the repack's folder (the folder of koprulu-core.mpq, or the
+ *   package PACKAGE.apk|PACKAGE.ipa|PACKAGE.zip [--repack DIR] [--out FILE] [--key FILE] [--for android|ios|ios-sim|web]
+ *           [--blocks astc|etc2] [--cinematics auto|none|sd|hd2|both] [--locales auto|none|LIST] [--threads N]
+ *       the repack put into a release's data-free APK, IPA or web zip (ADR 0031, ADR 0030; kp_package.h): PACKAGE is the
+ *       release's koprulu-VERSION-android.apk, -ios.ipa or -web.zip, --repack the repack's folder (the folder of koprulu-core.mpq, or the
  *       one that holds repack or generated/repack; by default the working folder's generated/repack: kp_convert repack
  *       DIR --for android makes it), --out the result (by default PACKAGE's name with -with-data before the extension).
  *       The files a phone plays from (tools/product.sh's choice: the core, the missions, the music; the HD set of the
- *       platform, ASTC unless --blocks etc2, with its interface and the portraits; the cinematics, --cinematics: the
- *       best set the repack has; the languages, --locales) are appended stored to the archive, an APK's
- *       assets/generated/repack/, an IPA's Payload/NAME.app/data/generated/repack/, and an APK is signed again with APK
+ *       platform, ASTC unless --blocks etc2, the web's HD2, with its interface and the portraits; the cinematics,
+ *       --cinematics: the best set the repack has; the languages, --locales) are appended stored to the archive, an APK's
+ *       assets/generated/repack/, an IPA's Payload/NAME.app/data/generated/repack/, a web zip's generated/repack/ beside
+ *       its index.html (with generated/web_sizes.txt and a note that it holds data; unzip it and run kp_convert serve on
+ *       the folder, or serve it with any server that answers Range requests), and an APK is signed again with APK
  *       Signature Scheme v2 and the key in --key (koprulu-android.key in the working folder, made at the first package:
  *       keep it, an APK signed with another key cannot update this one). The package stays under 4 GB. No build
- *       environment, no Android SDK or Xcode, is needed; an IPA is signed by the tool that installs it.
+ *       environment, no Android SDK, Xcode or Emscripten, is needed; an IPA is signed by the tool that installs it. The result
+ *       holds the player's own copy of the game's data: it is not to be shared or published.
  *   package --list --for android|ios|ios-sim|web [--repack DIR] [--blocks astc|etc2] [--cinematics ..] [--locales ..]
  *       the repack's file names a package of the platform carries, a line each (tools/product.sh's list)
  *
@@ -1206,7 +1210,7 @@ static void serve_line(void *ctx, const char *line)
 
 static int cmd_serve(int argc, char **argv)
 {
-	const char *player = NULL, *repack = "generated", *host = NULL;
+	const char *player = NULL, *repack = NULL, *host = NULL;
 	char folder[PATH], path[PATH], err[MESSAGE], *end;
 	int i, port = 8793, kept = 0;
 	long number;
@@ -1235,6 +1239,8 @@ static int cmd_serve(int argc, char **argv)
 		fprintf(stderr, "kp_convert: %s holds no web player (no index.html: the folder of the release's koprulu-VERSION-web.zip)\n", player);
 		return 2;
 	}
+	/* no --repack: the repack inside the player's folder (kp_convert package puts it there), else the working folder's */
+	if (!repack) repack = kp_package_repack_folder(player, folder, sizeof folder) == 0 ? player : "generated";
 	if (kp_package_repack_folder(repack, folder, sizeof folder) != 0) {
 		snprintf(path, sizeof path, "%s/koprulu.mpq", repack);
 		fprintf(stderr, "kp_convert: no koprulu-core.mpq in %s%s\n", repack, kp_fs_size(path, &bytes) == 0 ?
@@ -1307,13 +1313,15 @@ static int cmd_package(int argc, char **argv)
 		else if (argv[i][0] == '-' || c.package) return -1;
 		else c.package = argv[i];
 	}
-	/* the platform: --for, else the package's (an .apk is Android's, an .ipa iOS's) */
+	/* the platform: --for, else the package's (an .apk is Android's, an .ipa iOS's, a .zip the web's) */
 	if (target) {
 		if (kp_package_platform(target, &c.select.platform) != 0) return -1;
 	} else if (c.package && strlen(c.package) > 4 && strcmp(c.package + strlen(c.package) - 4, ".apk") == 0) {
 		c.select.platform = KP_PACKAGE_ANDROID;
 	} else if (c.package && strlen(c.package) > 4 && strcmp(c.package + strlen(c.package) - 4, ".ipa") == 0) {
 		c.select.platform = KP_PACKAGE_IOS;
+	} else if (c.package && strlen(c.package) > 4 && strcmp(c.package + strlen(c.package) - 4, ".zip") == 0) {
+		c.select.platform = KP_PACKAGE_WEB;
 	} else {
 		return -1;
 	}
@@ -1342,6 +1350,10 @@ static int cmd_package(int argc, char **argv)
 	}
 	printf("%s: %d files, %.1f MB of the repack (%s)\n", rep.out, rep.files, (double)rep.data_bytes / 1e6, rep.summary);
 	printf("%s: %.1f MB%s\n", rep.out, (double)rep.out_bytes / 1e6, rep.signed_apk ? ", signed (APK Signature Scheme v2)" : "");
+	if (c.select.platform == KP_PACKAGE_WEB) {
+		printf("%s holds your copy of the game's data: do not share it or put it on a public server. Unzip it and run: "
+			"kp_convert serve FOLDER (the unzipped folder)\n", rep.out);
+	}
 	return 0;
 }
 
@@ -1361,7 +1373,8 @@ static const struct {
 	{ "hd-ui-table", "hd-ui-table DIR [--out PATH]", cmd_hd_ui_table },
 	{ "manifest", "manifest DIR [--out PATH] [--check]", cmd_manifest },
 	{ "serve", "serve PLAYER [--repack DIR] [--port N] [--host ADDR]", cmd_serve },
-	{ "package", "package PACKAGE.apk|PACKAGE.ipa [--repack DIR] [--out FILE] [--key FILE] [--for android|ios|ios-sim] [--blocks astc|etc2] "
+	{ "package", "package PACKAGE.apk|PACKAGE.ipa|PACKAGE.zip [--repack DIR] [--out FILE] [--key FILE] [--for android|ios|ios-sim|web] "
+		"[--blocks astc|etc2] "
 		"[--cinematics auto|none|sd|hd2|both] [--locales auto|none|LIST] [--threads N] | package --list --for PLATFORM [--repack DIR]", cmd_package },
 };
 

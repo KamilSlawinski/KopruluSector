@@ -63,6 +63,21 @@ player with `kp_convert` (already in the releases) on their own computer.
 5. **Other servers work with the same layout.** Any static server that answers Range requests, with
    `generated/repack/koprulu*.mpq` and `generated/web_sizes.txt` ("path size" lines) beside `index.html`; the README says
    so. `kp_convert serve` is the supported way and the only one with the sizes made for the player.
+6. **`kp_convert package koprulu-<version>-web.zip` puts the repack into the released zip (2026-12-05).** The same command
+   as a phone's package ([ADR 0031](0031-phones-without-data.md), decision 3), asked by the user after the phones' players:
+   the platform's files (the web's choice, equal to `tools/product.sh web`: `hd2` with its interface and the portraits,
+   the best set of cinematics, the languages, the core, the missions, the music) are appended stored to the archive under
+   `[NAME/]generated/repack/`, beside `index.html`. It also appends `generated/web_sizes.txt`, made of the files the package
+   carries by the function the server uses (`kp_serve_sizes`), and `README-with-data.txt`, which says the folder now holds
+   game data: the archive's own `README.txt` says it holds none, and an appended entry cannot change that one. The player's
+   folder is where `index.html` and `koprulu.wasm` are, at the archive's top or one folder down (the release's layout);
+   anything else is refused. The result (`-web-with-data.zip` by default) is the player's own and is never published.
+   - It plays the way the unpacked release does: `kp_convert serve FOLDER` takes the repack in `FOLDER/generated/repack`
+     when `--repack` is not given (else the working folder's, as before), and any server that answers Range requests plays
+     the folder as it lies. The page still needs HTTP: the browser fetches the repack, and reads no `file://`.
+   - It is no replacement for `serve --repack`, which reads the repack in place and copies nothing; the zip is for one
+     folder to move, to keep or to put on a server of the player's own. The full set from StarCraft: Remastered
+     (`kp_convert repack --for web`, no languages) is 1.2 GB in the zip; the 4 GB limit of a zip32 is kept as for a phone's.
 
 ## Consequences
 

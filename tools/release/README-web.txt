@@ -28,6 +28,16 @@ do not share the repack and do not put it on a public server.
    yet). The page loads the repack's core (about 50 MB) and fetches the HD art, the cinematics, a
    mission's files and a language's text as the game asks for them.
 
+To keep the player and its data in one folder instead (to move it, or to put it on a web server of
+your own), put the repack into this archive. The result holds your copy of the game's data, so do
+not share it or put it on a public server:
+
+     kp_convert package koprulu-@VERSION@-web.zip --repack generated/repack
+
+It writes koprulu-@VERSION@-web-with-data.zip beside the archive. Unzip it and run
+"kp_convert serve FOLDER" on the folder: the repack inside it is used. The page needs a server
+either way; a browser does not play it from file://.
+
 Another web server works too if it answers HTTP Range requests (Python's http.server does not).
 Lay the files out beside index.html:
 
