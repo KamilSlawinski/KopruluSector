@@ -21,6 +21,7 @@
 #   - One run at a time over build/ (tools/build_lock.sh); each step's seconds go to build/ci-steps.tsv.
 # Optional:
 #   KOPRULU_PUBLIC=1 (the mode is on by itself without tests/golden/oracle, see below);
+#   PYTHON=<interpreter> for the Python checks (default: koprulu-private/venv/bin/python when it runs, else python3);
 #   KOPRULU_FULL=1 and KOPRULU_NO_CACHE=1 (above);
 #   KOPRULU_CLANG=<clang 17 or later, not Apple's, with its clang++ beside it> for the LLVM sanitizer step (one that
 #     does not qualify stops the run; default: Homebrew's llvm, or a clang on the PATH that qualifies; the step is
@@ -143,7 +144,11 @@ if [ -n "${KOPRULU_PUBLIC:-}" ] || [ ! -d tests/golden/oracle ]; then
 fi
 
 TOOLCHAIN=tools/toolchain
+# The checks' Python: PYTHON, else the research's venv (koprulu-private/venv, tools/research/requirements.txt: the
+# emulator-backed goldens' checks import unicorn) when its interpreter runs, else python3.
+if [ -z "${PYTHON:-}" ] && [ -x koprulu-private/venv/bin/python ]; then PYTHON="$PWD/koprulu-private/venv/bin/python"; fi
 PYTHON="${PYTHON:-python3}"
+echo "ci: $("$PYTHON" --version 2>&1) ($PYTHON)" >&2
 # The C suites and the replays run in this many processes (kp_test -j: the long tests in shards).
 JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 

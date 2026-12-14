@@ -6,10 +6,11 @@
 >
 > 1. copy the folder from a private backup into `tests/golden/` (the maintainer keeps one next to `koprulu-private/`), or
 > 2. regenerate it. With the original game installed under `koprulu-private/` (`full/app`, `retail/extracted`; the
->    emulator is `tools/research/sc_emulator`, run from `tools/research` with `koprulu-private/venv/bin/python`), record
->    the runs with `python -m sc_emulator ...` (see [full-game-emulation.md](research/full-game-emulation.md)), then write
->    the goldens with `tools/state_check.py --write-golden` (states, scenarios, campaign, chains, plays) and the
->    exporters `tools/oracle/export_*.py` (each one's `--check` only compares; without it it writes). The emulator's
+>    emulator is `tools/research/sc_emulator`, run from `tools/research` with `koprulu-private/venv/bin/python`, whose
+>    packages `tools/research/requirements.txt` pins), record the runs with `python -m sc_emulator ...` (see
+>    [full-game-emulation.md](research/full-game-emulation.md)), then write the goldens with `tools/state_check.py
+>    --write-golden` (states, scenarios, campaign, chains, plays) and the exporters `tools/oracle/export_*.py` (each
+>    one's `--check` only compares; without it it writes). The emulator's
 >    outputs are read from `$KOPRULU_EMU`, else `koprulu-private/emu`.
 >
 > Until the folder is restored, `tools/ci.sh` runs in its public mode (on by itself without `tests/golden/oracle`, or
