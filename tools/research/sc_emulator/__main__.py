@@ -277,7 +277,7 @@ def cmd_chain(a):
                   **({"out_root": out_root} if out_root else {}),
                   oracle=Path(a.oracle) / a.name if a.oracle else None, state_steps=a.state_steps,
                   glue_ms=tuple(int(x) for x in a.glue_ms.split(",") if x), ready_ms=a.ready_ms,
-                  quit=a.quit)
+                  quit=a.quit, skip=a.skip)
     print(r["finished"], [(x["mission"], x.get("result"), x.get("result_frame"), x.get("next_mission"))
                           for x in r["missions"]], r["wall_seconds"])
 
@@ -362,6 +362,8 @@ def main(argv=None):
                     "at most this many virtual ms after the ready room opened")
     ch.add_argument("--quit", action="store_true", help="leave the game by End Mission and Quit Mission instead of the "
                     "cheat (LastReplay.rep kept)")
+    ch.add_argument("--skip", type=int, default=0, help="leave this mission's ready room by Skip Tutorial (T) instead "
+                    "of Start")
     rp = sub.add_parser("replay", help="play a .rep through the original's Load Replay (replay.py)")
     rp.add_argument("rep")
     rp.add_argument("out")

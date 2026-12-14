@@ -874,16 +874,23 @@ static int control_shown(const Host *H, int id)
  * Terran progress at Wasteland, whose ready room follows with the room's track started again (0x460ef0), not the
  * campaign menu with the tutorial room's track. The skipped game never ran: no LastReplay, and Wasteland's game is
  * given what the tutorial's was, a game before's carry (part 1, as a Restart Mission leaves it) or none as zeros (part
- * 0), with the objectives the tutorial's briefing set (0x5349a4), not kp_carry_take's reading of the tutorial's start. */
+ * 0), with the objectives the tutorial's briefing set (0x5349a4), not kp_carry_take's reading of the tutorial's start.
+ * The original's Wasteland after a skip (the emulator's chain skip-terran, `chain --skip 1`) started so: every carried
+ * global zero in the session's first game and the menus' turn counter 0, its own briefing's first action setting its
+ * objectives (string 13 over the tutorial's 27) as its room opened, before Start could be pressed (Koprulu's game takes
+ * that first tick's at its start, kp_briefing_lead); test_scenarios.campaign_chains_equal_the_original checks that
+ * game (skip-terran.02-m02) started from zeros at every compared step. */
 static void room_skip_tutorial_opens_the_next_missions_room(KpT *T)
 {
 	static const char *const NEED[] = { "missions/" TUTORIAL, "missions/" TERRAN01, NULL };
-	enum { MARK_ROTATION = 5, MARK_CHEATS = 0x200, MARK_RNG = 0x1234567 };
+	enum { MARK_ROTATION = 5, MARK_CHEATS = 0x200, MARK_RNG = 0x1234567, WASTELAND_OBJECTIVES = 13 };
 	int part;
 	kp_t_need(T, NEED);
 	for (part = 0; part < 2; part++) {
 		Host *H = glue_host(T, 0);
-		int64_t objectives[KP_CARRY_PLAYERS];
+		int64_t objectives[KP_CARRY_PLAYERS], want[KP_CARRY_PLAYERS];
+		static KpCarry given; /* 46 KB: off the stack (the wasm build's is small) */
+		KpGame *g;
 		char path[400];
 		FILE *last;
 		int builds, k;
@@ -907,6 +914,8 @@ static void room_skip_tutorial_opens_the_next_missions_room(KpT *T)
 		memcpy(objectives, H->f.game.session->g->trig.objectives, sizeof objectives);
 		kp_t_ok(T, memcmp(objectives, H->f.campaign.continue_carry.objectives, sizeof objectives) != 0,
 			"the tutorial's briefing set its objectives");
+		given = H->f.campaign.continue_carry; /* what the tutorial's game was given (zeros in part 0) */
+		memcpy(given.objectives, objectives, sizeof objectives);
 		builds = H->builds;
 		key(H, 't');
 		for (k = 0; k < END_FRAMES && H->builds == builds; k++) frame(H);
@@ -918,6 +927,13 @@ static void room_skip_tutorial_opens_the_next_missions_room(KpT *T)
 		kp_t_eq(T, H->f.campaign.has_carry, 1, "part %d: Wasteland's carry", part);
 		kp_t_ok(T, memcmp(H->f.campaign.continue_carry.objectives, objectives, sizeof objectives) == 0,
 			"part %d: Wasteland given the objectives the tutorial's briefing set (its own briefing sets its own)", part);
+		kp_t_ok(T, memcmp(&H->f.campaign.continue_carry, &given, sizeof given) == 0,
+			"part %d: Wasteland given the tutorial's given carry, nothing else of the tutorial's", part);
+		g = H->f.game.session->g;
+		memcpy(want, objectives, sizeof want);
+		want[g->local_player] = WASTELAND_OBJECTIVES;
+		kp_t_ok(T, memcmp(g->trig.objectives, want, sizeof want) == 0,
+			"part %d: Wasteland's game starts with its briefing's lead objectives over the tutorial's", part);
 		kp_t_eq(T, H->f.game.session->g->music_rotation, part ? MARK_ROTATION - 1 : -1, "part %d: the rotation", part);
 		kp_t_eq(T, H->f.campaign.continue_carry.rng_state, part ? MARK_RNG : 0, "part %d: not the tutorial's seed", part);
 		kp_t_eq(T, kp_cheats(H->f.game.session->g) & MARK_CHEATS, part ? MARK_CHEATS : 0, "part %d: the cheats", part);

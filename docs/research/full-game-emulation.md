@@ -1185,6 +1185,7 @@ python -m sc_emulator chain orig-terran terran0 --cd original --frames 300      
 python -m sc_emulator chain single-m63 xzerg9b --cd expansion --inject 63,0,1 --single
 python -m sc_emulator chain defeat-terran02 terran1 --cheat "game over man" --single
 python -m sc_emulator skip-tutorial ../../koprulu-private/emu/skip-tutorial   # the Terran tutorial room's Skip Tutorial (issues #11, #12)
+python -m sc_emulator chain skip-terran terran0 --frames 300 --max-missions 2 --skip 1 --out-root OUT --oracle DIR --state-steps 700   # Wasteland after the skip (OUT outside emu/chains: aggregate takes those)
 python -c "from sc_emulator.input_demo import run_demo; run_demo()"                 # drag-select + right-click
 python -c "from sc_emulator.scenarios import wasteland; wasteland()"                # H03: Terran real victory, hotkeys, placement
 python -c "from sc_emulator.scenarios import terran_sandbox; terran_sandbox()"      # H03: command card, spell, add-on, research

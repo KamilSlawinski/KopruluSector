@@ -23,6 +23,10 @@ With `oracle` set, every game of the chain also writes the logs Koprulu replays 
 a mission is created, and when a lost one restarts (mode 5, which creates no mission). With `glue_ms` too, each glue
 screen (the ready rooms, the score screens) is captured that many virtual ms after it opens (uiscreen.py) into
 oracle/screens/. With `ready_ms` above 2000, Start waits for the briefing's end, at most that long.
+With `skip` set, the ready room of that mission is left by Skip Tutorial instead of Start (GitHub issues #11 and #12):
+its hotkey T every SKIP_PRESS_MS virtual ms from the room's opening (the briefing's Enable Skip Tutorial 0x44fec0 shows
+the button) until the next mission is created; the glue stays in its room state, the next room opens after its
+establishing text.
 """
 from __future__ import annotations
 
@@ -50,13 +54,15 @@ HOOK_VICTORY_DIALOG = 0x4BCFF0
 HOOK_DEFEAT_DIALOG = 0x4BCF80
 HOOK_SCORE_SCREEN = 0x461940
 HOOK_NEXT_SCENARIO = 0x4BBA20      # ResolveNextScenarioRow, ECX = file name
+ROOM_PRESS_MS = 2000               # the first press in a ready room, after its opening
+SKIP_PRESS_MS = 2000               # with `skip`: Skip Tutorial's hotkey again after this long
 LAST_REPLAY = vfs.DOCUMENTS_DIR + "\\Starcraft\\maps\\replays\\LastReplay.rep"  # WriteReplayFile 0x480080 from EndGame
 
 
 def run_chain(name: str, warp: str, cd: str, frames: int = 300, cheat: str = "there is no cow level",
               max_missions: int = 20, max_wall: float = 7200, inject=None, stop_after_first=False,
               out_root: Path = OUT_ROOT, oracle: Path | None = None, state_steps: int = 1000,
-              glue_ms=0, ready_ms: int = 2000, quit: bool = False) -> dict:
+              glue_ms=0, ready_ms: int = 2000, quit: bool = False, skip: int = 0) -> dict:
     out = out_root / name
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -188,6 +194,8 @@ def run_chain(name: str, warp: str, cd: str, frames: int = 300, cheat: str = "th
     ready_seen_at = None
     score_seen_at = None
     pressed_room = None
+    seen_room = None
+    skip_pressed_at = None
     end_dialog_at = None
     quit_at = None
     finished = None
@@ -205,11 +213,21 @@ def run_chain(name: str, warp: str, cd: str, frames: int = 300, cheat: str = "th
                 ready_seen_at = score_seen_at = end_dialog_at = None
             if mode == 4 and glue in (7, 8, 9) and m.r32(game.READY_ROOM_DIALOG):
                 dlg = m.r32(game.READY_ROOM_DIALOG)
-                if pressed_room != (dlg, len(missions)):
+                if seen_room != (dlg, len(missions)):  # a skip opens the next room in the same glue state
+                    seen_room, ready_seen_at = (dlg, len(missions)), None
+                if skip and st["cur"] is not None and st["cur"]["mission"] == skip:
+                    ready_seen_at = ready_seen_at or m.clock_us
+                    if m.clock_us - ready_seen_at > ROOM_PRESS_MS * 1000 and (
+                            skip_pressed_at is None or m.clock_us - skip_pressed_at > SKIP_PRESS_MS * 1000):
+                        ev("skip_tutorial_key")
+                        inp.key(ord("T"))
+                        skip_pressed_at = m.clock_us
+                elif pressed_room != (dlg, len(missions)):
                     ready_seen_at = ready_seen_at or m.clock_us
                     waited = m.clock_us - ready_seen_at
                     # Start once the briefing list ran out (the dialog's current record +0x26 is 0) or after its time
-                    if waited > ready_ms * 1000 or (waited > 2_000_000 and (ready_ms <= 2000 or m.r32(dlg + 0x26) == 0)):
+                    if waited > ready_ms * 1000 or (waited > ROOM_PRESS_MS * 1000 and (
+                            ready_ms <= ROOM_PRESS_MS or m.r32(dlg + 0x26) == 0)):
                         inp.key(ord("S"))
                         pressed_room = (dlg, len(missions))
             elif mode == 3:
