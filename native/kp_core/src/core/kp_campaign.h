@@ -104,6 +104,11 @@ void kp_campaign_advance(const KpCampaign *c, KpCampaignRun *run, KpCampaignProf
  * cinematics[0..*count-1], at most max). */
 void kp_campaign_after_game(const KpCampaign *c, KpCampaignRun *run, KpCampaignProfile *p, int64_t result,
 	const char *next_scenario, KpCampaignStep *out, int64_t *cinematics, int *count, int max);
+/* What follows a ready room's Skip Tutorial (RunTerranReadyRoom 0x461420 and its twins, result 19): no game, no score
+ * screen and no RecordNextMissionReached, only AdvanceCampaignAfterGame(1) from the room's mission with the run's
+ * pending name as it stands, through its cinematics (their ids in cinematics[0..*count-1], at most max). */
+void kp_campaign_skip(const KpCampaign *c, KpCampaignRun *run, KpCampaignProfile *p, KpCampaignStep *out,
+	int64_t *cinematics, int *count, int max);
 /* What follows a mission history's cinematic row (StartCampaignEpisode 0x4bb5b0: the main loop plays the cinematic,
  * then AdvanceCampaignAfterGame goes on from its row): the row of `cinematic` and `mission` in the expansion's or the
  * original's tables, advanced past it and the cinematic rows after it (their ids in cinematics[0..*count-1], at most

@@ -1,7 +1,8 @@
 # The music's tracks through the glue (issue #3; docs/phase-script.md): the title's in the menus; a ready room's
-# Cancel stops the room's track and plays the title's again (RunTerranReadyRoom 0x461420's 0x460ee0); the room's
-# Start leaves its track until RunGame 0x443f40 stops it for the game's (terran: 1..3); the menus after a game play
-# the title's; a save loaded from the glue plays its game's track. tools/ci.sh wants exit code 0 and "0 failures".
+# Cancel stops the room's track and plays the title's again (RunTerranReadyRoom 0x461420's 0x460ee0); its Skip
+# Tutorial leaves it to the next room, which starts it again; the room's Start leaves its track until RunGame 0x443f40
+# stops it for the game's (terran: 1..3); the menus after a game play the title's; a save loaded from the glue plays
+# its game's track. tools/ci.sh wants exit code 0 and "0 failures".
 options originals
 clock real
 
@@ -30,12 +31,23 @@ click control glurdyt.14
 wait screen gluCmpgn and still
 wait music.playing == 1 and music.track == 22 within 5000
 
-# the room again, its Start: the game's track
+# the room again, its Skip Tutorial (GitHub issues #11, #12), clicked once its briefing shows it (Enable Skip Tutorial
+# 0x44fec0, about 3.6 s in): the campaign's next room, Wasteland's establishing text then its room, its track started
+# again (0x460ef0), not the campaign menu (where the establishing text never comes)
 click control gluCmpgn.7
 wait episode
 wait room and still
 click center
 until briefing every 1 key Escape
+wait seconds 6
+click control glurdyt.19
+wait dialog credits within 5000
+expect music.playing == 1 and music.track == 11
+until briefing every 1 key Escape
+wait room and still
+expect music.playing == 1 and music.track == 11
+
+# Wasteland's room, its Start: the game's track
 click control glurdyt.13
 wait game
 wait music.playing == 1 and music.track >= 4 and music.track <= 6 within 5000

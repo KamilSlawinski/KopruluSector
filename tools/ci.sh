@@ -65,7 +65,8 @@
 #     transmission, loaded in its game and from its file, the saved view and minimap in the load's frame and its
 #     trigger wait ending), the touch layer (touch.kps: terran01 played by synthetic fingers), a list's scrolling (lists.kps:
 #     the keystroke help scrolled by the wheel and a finger, a tap selecting its row), the music (music.kps: the
-#     title's after a ready room's Cancel and a quit mission, the game's after the room's Start and a load), a replay
+#     title's after a ready room's Cancel and a quit mission, the room's again in the next room after the tutorial's
+#     Skip Tutorial, the game's after the room's Start and a load), a replay
 #     (replay.kps: a game's LastReplay.rep played back to the same simulation state, its console and its end), with an
 #     install that has its maps folder a Play Custom game (custom_melee.kps: the glue's screen by clicks and drop-downs,
 #     the game, its replay through Load Replay to the same state; custom_victory.kps: a game won, its score screen and

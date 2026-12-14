@@ -929,7 +929,9 @@ static KpGlueEvent poll(KpGlue *g)
 		} else if (g->room_opened) {
 			g->screen = KP_GLUE_NONE;
 			kp_ui_ready_room_end(ui);
-			ev.kind = ui->result == RESULT_START ? KP_GLUE_ROOM_START : KP_GLUE_ROOM_CANCEL;
+			ev.kind = ui->result == RESULT_START ? KP_GLUE_ROOM_START
+				: ui->result == KP_UI_ROOM_SKIP  ? KP_GLUE_ROOM_SKIP
+				                                 : KP_GLUE_ROOM_CANCEL;
 		}
 	} else if (g->screen == KP_GLUE_SCORE) {
 		if (ui->score.answered && !is_open(ui, ui->score.dialog)) {

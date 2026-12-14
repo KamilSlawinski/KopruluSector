@@ -1184,6 +1184,7 @@ python -m sc_emulator campaigns --capture 1,300,600 --frames 602 --out-root kopr
 python -m sc_emulator chain orig-terran terran0 --cd original --frames 300          # play a campaign to its end
 python -m sc_emulator chain single-m63 xzerg9b --cd expansion --inject 63,0,1 --single
 python -m sc_emulator chain defeat-terran02 terran1 --cheat "game over man" --single
+python -m sc_emulator skip-tutorial ../../koprulu-private/emu/skip-tutorial   # the Terran tutorial room's Skip Tutorial (issues #11, #12)
 python -c "from sc_emulator.input_demo import run_demo; run_demo()"                 # drag-select + right-click
 python -c "from sc_emulator.scenarios import wasteland; wasteland()"                # H03: Terran real victory, hotkeys, placement
 python -c "from sc_emulator.scenarios import terran_sandbox; terran_sandbox()"      # H03: command card, spell, add-on, research

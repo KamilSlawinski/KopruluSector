@@ -276,6 +276,13 @@ void kp_campaign_after_game(const KpCampaign *c, KpCampaignRun *run, KpCampaignP
 	advance_past_cinematics(c, run, p, result == KP_CAMPAIGN_RESULT_VICTORY, out, cinematics, count, max);
 }
 
+void kp_campaign_skip(const KpCampaign *c, KpCampaignRun *run, KpCampaignProfile *p, KpCampaignStep *out,
+	int64_t *cinematics, int *count, int max)
+{
+	*count = 0;
+	advance_past_cinematics(c, run, p, 1, out, cinematics, count, max);
+}
+
 int kp_campaign_after_cinematic(const KpCampaign *c, int expansion, int64_t mission, int64_t cinematic,
 	KpCampaignRun *run, KpCampaignProfile *p, KpCampaignStep *out, int64_t *cinematics, int *count, int max)
 {

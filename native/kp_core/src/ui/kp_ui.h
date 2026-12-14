@@ -901,6 +901,7 @@ typedef struct {
 #define KP_UI_EXIT_VICTORY 6
 #define KP_UI_EXIT_DEFEAT 7
 #define KP_UI_ROOM_EXIT 100       /* a race ready room's result when the glue exits (PollBriefingReady 0x461120) */
+#define KP_UI_ROOM_SKIP 19        /* a race ready room's Skip Tutorial (the button's ID): the campaign's next room */
 typedef void (*KpUiModalDone)(KpUi *ui, int32_t result);
 typedef struct {
 	char name[KP_UI_NAME];

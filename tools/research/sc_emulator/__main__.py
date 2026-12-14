@@ -288,6 +288,14 @@ def cmd_menus(a):
     print(len(r["steps"]), r["steps"][-1:] if r["steps"] else None, r["wall_seconds"])
 
 
+def cmd_skip_tutorial(a):
+    from .skip_tutorial import run_skip_tutorial
+    r = run_skip_tutorial(Path(a.out), a.cd, settle_ms=a.settle_ms, press_ms=a.press_ms)
+    print(r.get("room_mission"), r.get("next_mission"), r["skipped"], r["next_room"],
+          [(c["fn"], c["ecx"], c.get("row")) for c in r["calls"] if c["fn"] != "PlayMusicTrack" or c["glue"]],
+          r["wall_seconds"])
+
+
 def cmd_replay(a):
     from .replay import run_replay
     r = run_replay(Path(a.out), Path(a.rep).read_bytes(), a.name, a.cd, a.expansion, max_wall=a.max_wall,
@@ -329,6 +337,12 @@ def main(argv=None):
     mn.add_argument("--cd", default="expansion")
     mn.add_argument("--settle-ms", type=int, default=3500)
     mn.add_argument("--glue-ms", default="3000")
+    sk = sub.add_parser("skip-tutorial", help="the Terran tutorial room's Skip Tutorial driven by input "
+                        "(skip_tutorial.py)")
+    sk.add_argument("out")
+    sk.add_argument("--cd", default="expansion")
+    sk.add_argument("--settle-ms", type=int, default=3000)
+    sk.add_argument("--press-ms", type=int, default=2000)
     ch = sub.add_parser("chain")
     ch.add_argument("name")
     ch.add_argument("warp")
@@ -438,7 +452,7 @@ def main(argv=None):
     ca.add_argument("--out-root", default="", help="output root instead of the missions directory")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    {"boot": cmd_boot, "boot2": cmd_boot2, "mission": cmd_mission, "campaigns": cmd_campaigns, "apis": cmd_apis, "aggregate": cmd_aggregate, "chain": cmd_chain, "menus": cmd_menus, "replay": cmd_replay, "custom": cmd_custom, "net": cmd_net, "scenario": cmd_scenario, "play": cmd_play}[a.cmd](a)
+    {"boot": cmd_boot, "boot2": cmd_boot2, "mission": cmd_mission, "campaigns": cmd_campaigns, "apis": cmd_apis, "aggregate": cmd_aggregate, "chain": cmd_chain, "menus": cmd_menus, "skip-tutorial": cmd_skip_tutorial, "replay": cmd_replay, "custom": cmd_custom, "net": cmd_net, "scenario": cmd_scenario, "play": cmd_play}[a.cmd](a)
 
 
 if __name__ == "__main__":

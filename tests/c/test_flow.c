@@ -52,6 +52,9 @@
 #define END_FRAMES 3000          /* a screen's slide-out to its end */
 #define PROTOSS_ROOM 9           /* a ready room's glue state (Terran 7, Zerg 8, Protoss 9) */
 #define PROTOSS_ROOM_BIN "rez\\glurdyp.bin"
+#define TERRAN_ROOM 7
+#define TERRAN_ROOM_BIN "rez\\glurdyt.bin"
+#define SKIP_FRAMES 2000         /* the tutorial's briefing up to its Enable Skip Tutorial (0x44fec0) */
 #define SCORE_CONTINUE 7         /* gluscore.bin's Continue */
 #define KEY_ESCAPE 0x1b
 #define RESULT_FRAMES 600       /* the result dialog's timer (TickResultDialogTimer 0x4be340) on the host's clock */
@@ -60,6 +63,8 @@
 #define EXPANSION_PROTOSS01 "expprotoss/protoss01"
 #define EXPANSION_PROTOSS02 "expprotoss/protoss02"
 #define PROTOSS01 "protoss/protoss01"
+#define TUTORIAL "terran/tutorial"
+#define TERRAN01 "terran/terran01"
 /* a Zerg mission history's cinematic row (test_campaign.cinematic_rows_go_on_from_their_row) */
 #define HISTORY_ROW 15
 #define HISTORY_CINEMATIC 13
@@ -670,8 +675,14 @@ static void missions_number_the_catalog_and_place_the_scenarios(KpT *T)
 	kp_t_ok(T, kp_data_find(c, "terran/terran01") == NULL, "a name is no key");
 }
 
-/* The music's tracks (the MUSI rows): the title's, the protoss room's, the protoss games' three. */
-enum { MUSIC_TITLE = 22, MUSIC_PROTOSS_ROOM = 12, MUSIC_PROTOSS_GAME_FIRST = 7, MUSIC_PROTOSS_GAME_LAST = 9 };
+/* The music's tracks (the MUSI rows): the title's, the protoss room's, the protoss games' three, the terran room's. */
+enum {
+	MUSIC_TITLE = 22,
+	MUSIC_PROTOSS_ROOM = 12,
+	MUSIC_PROTOSS_GAME_FIRST = 7,
+	MUSIC_PROTOSS_GAME_LAST = 9,
+	MUSIC_TERRAN_ROOM = 11
+};
 
 static void music_is(Host *H, int first, int last, const char *what)
 {
@@ -847,6 +858,77 @@ static void room_cancel_leaves_no_game(KpT *T)
 	frame(H);
 	music_is(H, MUSIC_TITLE, MUSIC_TITLE, "the room's Cancel (0x460ee0)");
 	kp_t_eq(T, H->f.view.ui->music.track, MUSIC_TITLE, "the interface's track the host's");
+}
+
+/* Whether the top dialog's control id is shown. */
+static int control_shown(const Host *H, int id)
+{
+	const KpUi *ui = H->f.view.ui;
+	int32_t c = ui->open >= 0 ? kp_ui_find_control(H->f.view.ui, ui->open, (int16_t)id) : -1;
+	return c >= 0 && (ui->controls[c].flags & KP_UI_VISIBLE) != 0;
+}
+
+/* The Terran tutorial's Skip Tutorial (GitHub issues #11 and #12), which its briefing's Enable Skip Tutorial (0x44fec0)
+ * shows: RunTerranReadyRoom 0x461420's result 19 is AdvanceCampaignAfterGame 0x4bb790(1) without a game, as the
+ * original did in the emulator (docs/research/native-briefing-loader.md): no RecordNextMissionReached, the profile's
+ * Terran progress at Wasteland, whose ready room follows with the room's track started again (0x460ef0), not the
+ * campaign menu with the tutorial room's track. The skipped game never ran: no LastReplay, and Wasteland's game is
+ * given what the tutorial's was, a game before's carry (part 1, as a Restart Mission leaves it) or none as zeros (part
+ * 0), with the objectives the tutorial's briefing set (0x5349a4), not kp_carry_take's reading of the tutorial's start. */
+static void room_skip_tutorial_opens_the_next_missions_room(KpT *T)
+{
+	static const char *const NEED[] = { "missions/" TUTORIAL, "missions/" TERRAN01, NULL };
+	enum { MARK_ROTATION = 5, MARK_CHEATS = 0x200, MARK_RNG = 0x1234567 };
+	int part;
+	kp_t_need(T, NEED);
+	for (part = 0; part < 2; part++) {
+		Host *H = glue_host(T, 0);
+		int64_t objectives[KP_CARRY_PLAYERS];
+		char path[400];
+		FILE *last;
+		int builds, k;
+		if (part == 1) { /* a game before's carry, as glue_after_game's Restart leaves it */
+			memset(&H->f.campaign.continue_carry, 0, sizeof H->f.campaign.continue_carry);
+			H->f.campaign.continue_carry.music_rotation = MARK_ROTATION;
+			H->f.campaign.continue_carry.rng_state = MARK_RNG;
+			H->f.campaign.continue_cheats = MARK_CHEATS;
+			H->f.campaign.has_continue = 1;
+			kp_t_ok(T,
+				kp_campaign_run_of_mission(&H->data->campaign, mission_row(H, TUTORIAL), &H->f.campaign.continue_run),
+				"the tutorial's run");
+		}
+		menus_end(H, KP_UI_MENU_MISSION, TERRAN_ROOM, mission_row(H, TUTORIAL), 0, 0);
+		kp_t_eq_str(T, current(H), TUTORIAL, "the tutorial started");
+		kp_t_eq(T, H->f.campaign.has_carry, part, "part %d: the tutorial's carry", part);
+		wait_for(H, TERRAN_ROOM_BIN, ROOM_FRAMES);
+		for (k = 0; k < SKIP_FRAMES && !control_shown(H, KP_UI_ROOM_SKIP); k++) frame(H);
+		kp_t_ok(T, control_shown(H, KP_UI_ROOM_SKIP), "the briefing shows Skip Tutorial");
+		music_is(H, MUSIC_TERRAN_ROOM, MUSIC_TERRAN_ROOM, "the tutorial's room");
+		memcpy(objectives, H->f.game.session->g->trig.objectives, sizeof objectives);
+		kp_t_ok(T, memcmp(objectives, H->f.campaign.continue_carry.objectives, sizeof objectives) != 0,
+			"the tutorial's briefing set its objectives");
+		builds = H->builds;
+		key(H, 't');
+		for (k = 0; k < END_FRAMES && H->builds == builds; k++) frame(H);
+		kp_t_eq_str(T, current(H), TERRAN01, "part %d: Wasteland's game (%s)", part, H->last_log);
+		kp_t_eq(T, H->f.glue.screen, KP_GLUE_ROOM, "its ready room, not the campaign menu");
+		kp_t_eq(T, H->f.game.glue_room, TERRAN_ROOM, "the Terran room");
+		kp_t_eq(T, H->f.campaign.run.mission, mission_row(H, TERRAN01), "the run at Wasteland");
+		kp_t_eq(T, kp_profile_progress(&H->profile)->original[1], mission_row(H, TERRAN01), "the Terran progress");
+		kp_t_eq(T, H->f.campaign.has_carry, 1, "part %d: Wasteland's carry", part);
+		kp_t_ok(T, memcmp(H->f.campaign.continue_carry.objectives, objectives, sizeof objectives) == 0,
+			"part %d: Wasteland given the objectives the tutorial's briefing set (its own briefing sets its own)", part);
+		kp_t_eq(T, H->f.game.session->g->music_rotation, part ? MARK_ROTATION - 1 : -1, "part %d: the rotation", part);
+		kp_t_eq(T, H->f.campaign.continue_carry.rng_state, part ? MARK_RNG : 0, "part %d: not the tutorial's seed", part);
+		kp_t_eq(T, kp_cheats(H->f.game.session->g) & MARK_CHEATS, part ? MARK_CHEATS : 0, "part %d: the cheats", part);
+		snprintf(path, sizeof path, "%sreplays/LastReplay.rep", H->pref);
+		last = fopen(path, "rb");
+		kp_t_ok(T, last == NULL, "no LastReplay of the skipped game");
+		if (last) fclose(last);
+		music_is(H, MUSIC_TERRAN_ROOM, MUSIC_TERRAN_ROOM, "the next room's track (0x460ef0)");
+		wait_for(H, TERRAN_ROOM_BIN, ROOM_FRAMES); /* Wasteland's establishing text (EstT01), then its room */
+		music_is(H, MUSIC_TERRAN_ROOM, MUSIC_TERRAN_ROOM, "Wasteland's room");
+	}
 }
 
 /* The victory's answer: the campaign advances (the profile kept), the score screen, then its Continue starts the next
@@ -3374,13 +3456,6 @@ static const char *control_text(Host *H, int id)
 	return ui->controls[c].text != NULL ? (const char *)ui->controls[c].text : "";
 }
 
-static int control_shown(Host *H, int id)
-{
-	const KpUi *ui = H->f.view.ui;
-	int32_t c = ui->open >= 0 ? kp_ui_find_control(H->f.view.ui, ui->open, (int16_t)id) : -1;
-	return c >= 0 && (ui->controls[c].flags & KP_UI_VISIBLE) != 0;
-}
-
 /* StarCraft: Remastered's files with ruRU's alone of its languages (KpData.raw: a language's texts and speech, ADR
  * 0019): the tests count on one language beside the base. */
 #define LOCALES "locales/"
@@ -5541,6 +5616,7 @@ static const KpTest TESTS[] = {
 	{ "missions_number_the_catalog_and_place_the_scenarios", missions_number_the_catalog_and_place_the_scenarios, 0 },
 	{ "room_start_plays_the_game_in_the_glues_console", room_start_plays_the_game_in_the_glues_console, 0 },
 	{ "room_cancel_leaves_no_game", room_cancel_leaves_no_game, 0 },
+	{ "room_skip_tutorial_opens_the_next_missions_room", room_skip_tutorial_opens_the_next_missions_room, 0 },
 	{ "briefing_text_is_vector_text", briefing_text_is_vector_text, 0 },
 	{ "scrolled_briefing_text_keeps_its_glyphs", scrolled_briefing_text_keeps_its_glyphs, 0 },
 	{ "victory_goes_through_the_score_screen_to_the_next_game", victory_goes_through_the_score_screen_to_the_next_game, 0 },

@@ -1021,6 +1021,7 @@ static int build_scene(KpFlow *f, char *err, size_t err_size)
 	f->campaign.has_next = 0;
 	f->campaign.has_continue = 0; /* a start that fails leaves no continuation for the next one */
 	f->campaign.has_start_run = 0;
+	f->campaign.has_carry = 0;
 	if (continued) {
 		f->campaign.has_run = 1;
 		f->campaign.run = f->campaign.continue_run;
@@ -1073,7 +1074,7 @@ static int build_scene(KpFlow *f, char *err, size_t err_size)
 			st.net = ng;
 		}
 		if (continued) {
-			st.has_carry = 1;
+			st.has_carry = f->campaign.has_carry = 1;
 			st.carry = f->campaign.continue_carry;
 			st.cheats = f->campaign.continue_cheats;
 		}
@@ -1822,13 +1823,12 @@ static int custom_mode(const KpFlow *f)
 	return f->game.current == KP_FLOW_CUSTOM && !f->replay.playing;
 }
 
-static void campaign_after_game(KpFlow *f, int result)
+/* No step yet (a game without a run has none: not the step of the game before); in the custom mode the next scenario
+ * the game named (0x526526, which CreateNextScenarioGame 0x4bb360 takes). */
+static void campaign_step_begin(KpFlow *f)
 {
-	KpCampaignStep step;
-	int64_t cinematics[KP_APP_STEP_CINEMATICS];
-	int count = 0, k;
 	f->campaign.step_cinematic_count = 0;
-	f->campaign.step_glue = KP_GLUE_MAIN; /* a game without a run has no step: not the step of the game before */
+	f->campaign.step_glue = KP_GLUE_MAIN;
 	f->campaign.step_epilog = 0;
 	f->custom.next[0] = 0;
 	if (custom_mode(f)) {
@@ -1836,24 +1836,69 @@ static void campaign_after_game(KpFlow *f, int result)
 		kp_flow_say(f, "custom %s: %s%s", current_name(f), f->custom.next[0] ? "the next scenario " : "the campaign menu",
 			f->custom.next);
 	}
-	if (!f->campaign.has_run) return;
-	kp_campaign_after_game(&f->data->campaign, &f->campaign.run, kp_profile_progress(f->profile), result,
-		(const char *)f->game.session->g->trig.next_scenario, &step, cinematics, &count, KP_APP_STEP_CINEMATICS);
+}
+
+/* AdvanceCampaignAfterGame 0x4bb790's step for score_next: its cinematic rows, the profile it saved, the menu or the
+ * next game (its carry is the caller's). */
+static void campaign_step(KpFlow *f, const KpCampaignStep *step, const int64_t *cinematics, int count)
+{
+	int k;
 	for (k = 0; k < count; k++) f->campaign.step_cinematics[k] = (int)cinematics[k];
 	f->campaign.step_cinematic_count = count;
 	f->host.save_profile(f->host.ctx);
-	f->campaign.has_next = step.kind == KP_CAMPAIGN_STEP_MISSION || step.kind == KP_CAMPAIGN_STEP_RESTART;
-	f->campaign.step_glue = step_menu(&step);
-	f->campaign.step_epilog = step.kind == KP_CAMPAIGN_STEP_EPILOG;
+	f->campaign.has_next = step->kind == KP_CAMPAIGN_STEP_MISSION || step->kind == KP_CAMPAIGN_STEP_RESTART;
+	f->campaign.step_glue = step_menu(step);
+	f->campaign.step_epilog = step->kind == KP_CAMPAIGN_STEP_EPILOG;
 	f->campaign.step_expansion = f->campaign.run.expansion;
 	if (f->campaign.has_next) {
-		f->campaign.next_mission = step.kind == KP_CAMPAIGN_STEP_MISSION ? step.mission : f->campaign.run.mission;
-		f->campaign.next_glue = step.kind == KP_CAMPAIGN_STEP_MISSION ? (int)step.glue : 0;
+		f->campaign.next_mission = step->kind == KP_CAMPAIGN_STEP_MISSION ? step->mission : f->campaign.run.mission;
+		f->campaign.next_glue = step->kind == KP_CAMPAIGN_STEP_MISSION ? (int)step->glue : 0;
 		f->campaign.next_run = f->campaign.run;
+	}
+}
+
+static void campaign_after_game(KpFlow *f, int result)
+{
+	KpCampaignStep step;
+	int64_t cinematics[KP_APP_STEP_CINEMATICS];
+	int count = 0;
+	campaign_step_begin(f);
+	if (!f->campaign.has_run) return;
+	kp_campaign_after_game(&f->data->campaign, &f->campaign.run, kp_profile_progress(f->profile), result,
+		(const char *)f->game.session->g->trig.next_scenario, &step, cinematics, &count, KP_APP_STEP_CINEMATICS);
+	campaign_step(f, &step, cinematics, count);
+	if (f->campaign.has_next) {
 		kp_carry_take(f->game.session->g, &f->campaign.next_carry);
 		f->campaign.next_cheats = kp_cheats(f->game.session->g);
 	}
 	kp_flow_say(f, "campaign %s: %s", current_name(f), f->campaign.has_next ? "the next game" : "the campaign ends");
+}
+
+/* A ready room's Skip Tutorial (RunTerranReadyRoom 0x461420 and its twins, result 19): AdvanceCampaignAfterGame
+ * 0x4bb790(1) from the room's mission (kp_campaign_skip: no RecordNextMissionReached), whose step score_next takes as
+ * after a score screen's Ok. The skipped game never ran (its RunGame 0x443f40 did not), so the next game is given
+ * what it was, not kp_carry_take's reading of its start (its seeded generator, its triggers' start): the game
+ * before's carry, or none as zeros (InitTriggerState's zeros, the rotation's -1, no reach source), with the
+ * objectives its briefing set (BriefingSetObjectives 0x44fdc0 writes 0x5349a4[player], which the next game keeps). */
+static void campaign_skip(KpFlow *f)
+{
+	KpCampaignStep step;
+	int64_t cinematics[KP_APP_STEP_CINEMATICS];
+	int count = 0;
+	campaign_step_begin(f);
+	if (!f->campaign.has_run) return;
+	kp_campaign_skip(&f->data->campaign, &f->campaign.run, kp_profile_progress(f->profile), &step, cinematics, &count,
+		KP_APP_STEP_CINEMATICS);
+	campaign_step(f, &step, cinematics, count);
+	if (f->campaign.has_next) {
+		KpGame *g = f->game.session->g;
+		if (f->campaign.has_carry) f->campaign.next_carry = f->campaign.continue_carry;
+		else memset(&f->campaign.next_carry, 0, sizeof f->campaign.next_carry);
+		memcpy(f->campaign.next_carry.objectives, g->trig.objectives, sizeof f->campaign.next_carry.objectives);
+		f->campaign.next_cheats = kp_cheats(g);
+	}
+	kp_flow_say(f, "campaign %s: skipped, %s", current_name(f),
+		f->campaign.has_next ? "the next game" : "the campaign ends");
 }
 
 static void start_glue_game(KpFlow *f, int64_t key, int state)
@@ -1997,6 +2042,15 @@ static void cine_then(KpFlow *f, const int *ids, int n, int preludes, int kind, 
 	f->cine_then.state = state;
 	if (n > 0 && f->host.cine_start(f->host.ctx, ids, n, preludes)) return;
 	cine_continue(f);
+}
+
+/* The campaign's step (a score screen's Ok, a ready room's Skip Tutorial): the cinematic rows between the missions
+ * play before it (mode 10), then score_next. */
+static void step_next(KpFlow *f)
+{
+	int n = f->campaign.step_cinematic_count;
+	f->campaign.step_cinematic_count = 0; /* the host's cinematics copy the ids into their queue */
+	cine_then(f, f->campaign.step_cinematics, n, 1, THEN_NEXT, 0, 0);
 }
 
 int kp_flow_cinematics(KpFlow *f, const int *ids, int n)
@@ -2383,12 +2437,13 @@ static void glue_frame(KpFlow *f)
 		if (f->view.ui->result == KP_UI_ROOM_EXIT || f->view.ui->result == -1) leave_glue_game(f, KP_GLUE_MAIN);
 		else leave_glue_game(f, after_game_menu(f));
 		break;
-	case KP_GLUE_SCORE_DONE: { /* the cinematic rows between the missions play before the next step (mode 10) */
-		int n = f->campaign.step_cinematic_count;
-		f->campaign.step_cinematic_count = 0; /* the host's cinematics copy the ids into their queue */
-		cine_then(f, f->campaign.step_cinematics, n, 1, THEN_NEXT, 0, 0);
+	case KP_GLUE_ROOM_SKIP: /* the room's music goes on until the next room's (kp_ui_ready_room_end) */
+		campaign_skip(f);
+		step_next(f);
 		break;
-	}
+	case KP_GLUE_SCORE_DONE:
+		step_next(f);
+		break;
 	default:
 		break;
 	}

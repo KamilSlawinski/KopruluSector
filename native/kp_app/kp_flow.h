@@ -309,6 +309,8 @@ typedef struct {
 	KpCampaignRun continue_run;
 	int64_t continue_cheats;
 	KpCarry continue_carry;
+	int has_carry;         /* the game started with continue_carry, which its ready room's Skip Tutorial passes on (its
+	                        * RunGame 0x443f40 never ran) */
 	int has_start_run;     /* the run the next game starts with when it continues none (a history's cinematic row's:
 	                        * its cached row, not the mission's first row) */
 	KpCampaignRun start_run;

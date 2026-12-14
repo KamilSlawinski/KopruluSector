@@ -223,11 +223,40 @@ static void cinematic_rows_go_on_from_their_row(KpT *T)
 	kp_t_eq(T, step.kind, KP_CAMPAIGN_STEP_MENU, "the main menu");
 }
 
+/* A ready room's Skip Tutorial (RunTerranReadyRoom 0x461420's result 19) from the Terran tutorial (mission 1), as the
+ * original did in the emulator (docs/research/native-briefing-loader.md): AdvanceCampaignAfterGame 0x4bb790(1) with no
+ * RecordNextMissionReached, RecordCampaignProgress 0x4bbc20 of Wasteland's row (mission 2, no cinematic, Terran), then
+ * CreateCampaignMissionGame 0x4bb6c0(2) in the Terran room (glue state 7); the profile's Terran field at 2. */
+static void skip_tutorial(KpT *T)
+{
+	enum { TUTORIAL = 1, WASTELAND = 2, TERRAN_ROOM = 7 };
+	const KpCampaign *c = load(T);
+	KpCampaignRun run;
+	KpCampaignProfile p;
+	KpCampaignStep step;
+	int64_t cinematics[4];
+	int count = -1;
+	char got[128];
+	if (!c) return;
+	kp_campaign_new_profile(&p);
+	kp_t_ok(T, kp_campaign_run_of_mission(c, TUTORIAL, &run), "the tutorial's run");
+	kp_t_eq(T, run.expansion, 0, "the original's campaign");
+	kp_campaign_skip(c, &run, &p, &step, cinematics, &count, 4);
+	kp_t_eq(T, step.kind, KP_CAMPAIGN_STEP_MISSION, "the next game");
+	kp_t_eq(T, step.mission, WASTELAND, "Wasteland");
+	kp_t_eq(T, step.glue, TERRAN_ROOM, "in the Terran ready room");
+	kp_t_eq(T, count, 0, "no cinematic row between");
+	kp_t_eq(T, run.mission, WASTELAND, "the run's mission");
+	progress(&p, got, sizeof got);
+	kp_t_eq_str(T, got, "0,2,0,0,0,0", "the profile's Terran progress");
+}
+
 static const KpTest TESTS[] = {
 	{ "tables", tables, 0 },
 	{ "resolver", resolver, 0 },
 	{ "next_scenario_names", next_scenario_names, 0 },
 	{ "chains", chains, 0 },
 	{ "cinematic_rows_go_on_from_their_row", cinematic_rows_go_on_from_their_row, 0 },
+	{ "skip_tutorial", skip_tutorial, 0 },
 };
 KP_SUITE(kp_suite_campaign, "test_campaign", TESTS);
