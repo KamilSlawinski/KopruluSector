@@ -203,6 +203,8 @@ typedef struct {
 	int screen; /* KP_GLUE_* */
 	int cinematics; /* the host plays cinematics: View Intro is KP_GLUE_INTRO (else the main menu opens again) */
 	int room_opened;
+	char finale[KP_UI_ESTABLISHING_NAME]; /* KP_GLUE_SCORE: the finale text its OK shows first, "" none */
+	int finale_open;                      /* that text runs (the score's dialog is gone) */
 	uint32_t sleep_until; /* KP_GLUE_TITLE, KP_GLUE_SLEEP: the clock the Sleep ends at (sleep_timed: set by its first
 	                       * frame) */
 	int sleep_timed;
@@ -238,9 +240,13 @@ void kp_glue_epilog(KpGlue *g, int expansion);
 int kp_glue_room(KpGlue *g, KpGame *game, int state);
 /* The score screen of the finished game (result: 2 defeat, 3 victory), the game's seconds and whether a save was
  * loaded into it (0x66b410: Save Replay stays off); a network game's results by Storm ID and the local one's
- * (ComputeGameResults 0x477270: 1 win, 2 loss, 3 draw, 4 left; storm_results NULL offline). */
+ * (ComputeGameResults 0x477270: 1 win, 2 loss, 3 draw, 4 left; storm_results NULL offline); the mission key whose
+ * finale text its OK shows first (the campaign step's, 0 none: kp_ui_mission_text decides with the game's cheats).
+ * RunScoreScreen 0x461940 after its dialog: the OK's AdvanceCampaignAfterGame 0x4bb790 runs the finale text
+ * (ShowMissionFinaleText 0x414fc0) modally under the score's music, then StopMusicFadeOut 0x46f040 ends that music
+ * whatever the result; KP_GLUE_SCORE_DONE follows. */
 void kp_glue_score(KpGlue *g, KpGame *game, int result, uint32_t elapsed, int from_save, const uint8_t *storm_results,
-	int local_result);
+	int local_result, int64_t finale);
 /* What that score screen reads (kp_ui_score_data with the profile's name player, then the save and the network
  * results); ui shows the game (ui->game, its colours). */
 void kp_glue_score_data(KpUi *ui, KpGame *game, int result, const char *player, uint32_t elapsed, int from_save,

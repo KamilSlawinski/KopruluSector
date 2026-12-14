@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "kp_game.h"
+#include "kp_ids.h"
 
 #define POSITIONS 6
 #define FADE_DEFAULT 1
@@ -422,6 +423,18 @@ const char *kp_ui_establishing_text(KpUi *ui, uint16_t mission, int finale, char
 	}
 	return NULL;
 }
+
+const char *kp_ui_mission_text(KpUi *ui, const KpGame *game, int64_t mission, int finale,
+	char name[KP_UI_ESTABLISHING_NAME])
+{
+	/* ShowMissionEstablishingText 0x414f70 / ShowMissionFinaleText 0x414fc0: offline (0x672664), without the noglues
+	 * cheat (0x5432fc), a campaign mission key (0x526524) */
+	if (game == NULL || ui->menus.multiplayer || (kp_scalar(game, KP_CHEATS) & KP_CHEAT_NOGLUES) != 0) return NULL;
+	if (mission == KP_NIL || mission <= 0 || mission > UINT16_MAX) return NULL;
+	return kp_ui_establishing_text(ui, (uint16_t)mission, finale, name);
+}
+
+void kp_ui_credits_end(KpUi *ui) { close_standing(ui); }
 
 void kp_ui_credits_free(KpUi *ui)
 {

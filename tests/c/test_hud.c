@@ -4070,7 +4070,7 @@ static void glue_menus_start_a_campaign_mission(KpT *T)
 	kp_t_eq(T, ui->cursor_theme, 0, "the game's arrow, not the room's");
 	kp_ui_end_game(ui);
 	kp_ui_set_hd(ui, 1);
-	kp_glue_score(G->glue, game->g, 3, 754, 0, NULL, 0);
+	kp_glue_score(G->glue, game->g, 3, 754, 0, NULL, 0, 0);
 	wait_for(G, "rez\\gluscore.bin", 2000);
 	/* the HD interface (ADR 0013 R4d): the panel's picture is logged for its HD art, the tabs' closing strip is not
 	 * (Remastered's untab art is a wider strip for its own layout, it hid the tabs' notches over the SD panel) */
@@ -5235,7 +5235,7 @@ static void glue_fatal_network_report_exits_the_glue(KpT *T)
 	kp_t_eq(T, ui->result, KP_UI_ROOM_EXIT, "with 100");
 	kp_t_eq(T, kp_ui_menus_glue_exit(ui, 0), 0, "the room took the exit");
 	/* the score screen: the exit hook closes it with -1 (RunScoreScreen 0x461940: the main menu, not the provider's) */
-	kp_glue_score(G->glue, game->g, 3, 754, 0, NULL, 0);
+	kp_glue_score(G->glue, game->g, 3, 754, 0, NULL, 0, 0);
 	wait_for(G, "rez\\gluscore.bin", FRAMES);
 	kp_ui_menus_net_report(ui, NETTBL_NETWORK_ERROR, NULL, 1, 0);
 	wait_for(G, "rez\\glupok.bin", FRAMES);

@@ -1830,6 +1830,7 @@ static void campaign_step_begin(KpFlow *f)
 	f->campaign.step_cinematic_count = 0;
 	f->campaign.step_glue = KP_GLUE_MAIN;
 	f->campaign.step_epilog = 0;
+	f->campaign.step_finale = 0;
 	f->custom.next[0] = 0;
 	if (custom_mode(f)) {
 		(void)kp_text_from_legacy((const char *)f->game.session->g->trig.next_scenario, f->custom.next, sizeof f->custom.next);
@@ -1850,6 +1851,7 @@ static void campaign_step(KpFlow *f, const KpCampaignStep *step, const int64_t *
 	f->campaign.step_glue = step_menu(step);
 	f->campaign.step_epilog = step->kind == KP_CAMPAIGN_STEP_EPILOG;
 	f->campaign.step_expansion = f->campaign.run.expansion;
+	f->campaign.step_finale = step->finale;
 	if (f->campaign.has_next) {
 		f->campaign.next_mission = step->kind == KP_CAMPAIGN_STEP_MISSION ? step->mission : f->campaign.run.mission;
 		f->campaign.next_glue = step->kind == KP_CAMPAIGN_STEP_MISSION ? (int)step->glue : 0;
@@ -1857,6 +1859,11 @@ static void campaign_step(KpFlow *f, const KpCampaignStep *step, const int64_t *
 	}
 }
 
+/* The step of the score screen's OK (RunScoreScreen 0x461940's result 7: AdvanceCampaignAfterGame 0x4bb790), taken at
+ * the game's end with the profile saved then: offline the screen has no other result in Koprulu. The original's other
+ * one, the glue's exit, comes offline only from the application's close (RequestApplicationQuit 0x440020), which
+ * records the next row as reached (RecordNextMissionReached 0x4bb970) even after a defeat; Koprulu's close ends the
+ * program at once. The step's finale text is the score screen's to show after its OK (kp_glue_score). */
 static void campaign_after_game(KpFlow *f, int result)
 {
 	KpCampaignStep step;
@@ -1879,7 +1886,8 @@ static void campaign_after_game(KpFlow *f, int result)
  * after a score screen's Ok. The skipped game never ran (its RunGame 0x443f40 did not), so the next game is given
  * what it was, not kp_carry_take's reading of its start (its seeded generator, its triggers' start): the game
  * before's carry, or none as zeros (InitTriggerState's zeros, the rotation's -1, no reach source), with the
- * objectives its briefing set (BriefingSetObjectives 0x44fdc0 writes 0x5349a4[player], which the next game keeps). */
+ * objectives its briefing set (BriefingSetObjectives 0x44fdc0 writes 0x5349a4[player], which the next game keeps).
+ * The advance's finale text is the room's key's, which the tutorial's (the only room with the button) does not have. */
 static void campaign_skip(KpFlow *f)
 {
 	KpCampaignStep step;
@@ -2334,7 +2342,7 @@ static void glue_frame(KpFlow *f)
 		if (f->after.score && f->game.session && f->game.session->g) { /* the game's state the score reads stands */
 			f->after.score = 0;
 			kp_glue_score(&f->glue, f->game.session->g, f->after.result, f->after.elapsed, f->after.from_save,
-				f->after.network ? f->after.storm_results : NULL, f->after.local);
+				f->after.network ? f->after.storm_results : NULL, f->after.local, f->campaign.step_finale);
 		} else if (f->after.game) {
 			glue_after_game(f);
 		} else {

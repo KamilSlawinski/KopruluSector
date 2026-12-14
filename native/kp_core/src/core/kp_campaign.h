@@ -87,6 +87,8 @@ enum {
 typedef struct {
 	int kind;
 	int64_t mission, race, glue, cinematic;
+	int64_t finale; /* a won game's mission key, whose finale text AdvanceCampaignAfterGame shows first
+	                 * (ShowMissionFinaleText 0x414fc0, before the row's lookup); 0 for a lost game */
 } KpCampaignStep;
 
 void kp_campaign_new_run(KpCampaignRun *run, int expansion, int64_t mission);
@@ -95,18 +97,19 @@ void kp_campaign_new_profile(KpCampaignProfile *p);
 const KpCampaignRow *kp_campaign_row(const KpCampaign *c, KpCampaignRef ref);
 /* ResolveNextScenarioRow 0x4bba20: a SetNextScenario file name to a row; without a dot, or no match, the run's row. */
 KpCampaignRef kp_campaign_resolve(const KpCampaign *c, const KpCampaignRun *run, const char *name);
-/* RecordNextMissionReached 0x4bb970 (the score screen, any result). */
-void kp_campaign_record_next_reached(const KpCampaign *c, const KpCampaignRun *run, KpCampaignProfile *p);
 /* AdvanceCampaignAfterGame 0x4bb790 after a game (won: the local player's victory). */
 void kp_campaign_advance(const KpCampaign *c, KpCampaignRun *run, KpCampaignProfile *p, int won, KpCampaignStep *out);
-/* What follows a game that ended with `result` (2 defeat, 3 victory, 5 draw) and left the next scenario's name: the
- * score screen's RecordNextMissionReached, then AdvanceCampaignAfterGame through its cinematics (their ids in
- * cinematics[0..*count-1], at most max). */
+/* What follows the score screen's OK (RunScoreScreen 0x461940's result 7) after a game that ended with `result` (2
+ * defeat, 3 victory, 5 draw) and left the next scenario's name: AdvanceCampaignAfterGame through its cinematics (their
+ * ids in cinematics[0..*count-1], at most max); the OK never runs RecordNextMissionReached, so a lost game's profile
+ * stays as it was. The step's finale is the first advance's: no cinematic row's mission key has a finale text (only
+ * key 63's, FinZ09bx), so none comes after a cinematic. */
 void kp_campaign_after_game(const KpCampaign *c, KpCampaignRun *run, KpCampaignProfile *p, int64_t result,
 	const char *next_scenario, KpCampaignStep *out, int64_t *cinematics, int *count, int max);
 /* What follows a ready room's Skip Tutorial (RunTerranReadyRoom 0x461420 and its twins, result 19): no game, no score
  * screen and no RecordNextMissionReached, only AdvanceCampaignAfterGame(1) from the room's mission with the run's
- * pending name as it stands, through its cinematics (their ids in cinematics[0..*count-1], at most max). */
+ * pending name as it stands, through its cinematics (their ids in cinematics[0..*count-1], at most max). Its finale
+ * is the room's mission key; the only room with the button, the tutorial's (key 1), has no finale text. */
 void kp_campaign_skip(const KpCampaign *c, KpCampaignRun *run, KpCampaignProfile *p, KpCampaignStep *out,
 	int64_t *cinematics, int *count, int max);
 /* What follows a mission history's cinematic row (StartCampaignEpisode 0x4bb5b0: the main loop plays the cinematic,

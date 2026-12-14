@@ -812,14 +812,26 @@ void kp_glue_score_data(KpUi *ui, KpGame *game, int result, const char *player, 
 }
 
 void kp_glue_score(KpGlue *g, KpGame *game, int result, uint32_t elapsed, int from_save, const uint8_t *storm_results,
-	int local_result)
+	int local_result, int64_t finale)
 {
 	KpUiScoreData d;
+	const char *text = finale != 0 ? kp_ui_mission_text(g->ui, game, finale, 1, g->finale) : NULL;
+	if (text == NULL) g->finale[0] = 0;
+	g->finale_open = 0;
 	kp_glue_score_data(g->ui, game, result, g->profile->name[0] ? g->profile->name : DEFAULT_NAME, elapsed, from_save,
 		storm_results, local_result, &d);
 	kp_ui_score_open(g->ui, &d);
 	g->screen = KP_GLUE_SCORE;
 	g->has_composed = 0;
+}
+
+/* RunScoreScreen 0x461940's end: StopMusicFadeOut 0x46f040 after AdvanceCampaignAfterGame 0x4bb790 returned. */
+static void score_done(KpGlue *g, KpGlueEvent *ev)
+{
+	g->screen = KP_GLUE_NONE;
+	g->finale_open = 0;
+	kp_ui_music_stop(g->ui);
+	ev->kind = KP_GLUE_SCORE_DONE;
 }
 
 /* The interface's character list back into the host's profile: the IDs the login created or deleted, the progress the
@@ -934,9 +946,19 @@ static KpGlueEvent poll(KpGlue *g)
 				                                 : KP_GLUE_ROOM_CANCEL;
 		}
 	} else if (g->screen == KP_GLUE_SCORE) {
-		if (ui->score.answered && !is_open(ui, ui->score.dialog)) {
-			g->screen = KP_GLUE_NONE;
-			ev.kind = KP_GLUE_SCORE_DONE;
+		if (g->finale_open) {
+			if (ui->credits.done) {
+				kp_ui_credits_end(ui);
+				score_done(g, &ev);
+			}
+		} else if (ui->score.answered && !is_open(ui, ui->score.dialog)) {
+			/* the OK of a won campaign game: its finale text first (ShowMissionFinaleText 0x414fc0) */
+			if (ui->score.result == KP_UI_SCORE_OK && g->finale[0] && kp_ui_credits_open(ui, g->finale) >= 0) {
+				g->finale_open = 1;
+				g->has_composed = 0;
+			} else {
+				score_done(g, &ev);
+			}
 		}
 	}
 	return ev;

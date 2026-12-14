@@ -77,7 +77,6 @@
 #define TURN_MS 250
 #define MUSIC_TITLE 22
 #define SLIDE_DONE 0x405
-#define CHEAT_NOGLUES 0x20000000
 
 /* The rooms of the races (zerg 0, terran 1, protoss 2): the BIN, the theme (PalRz, PalRt, PalRp), the music. */
 static const char *const BINS[3] = { "rez\\glurdyz.bin", "rez\\glurdyt.bin", "rez\\glurdyp.bin" };
@@ -808,10 +807,7 @@ int kp_ui_ready_room_open(KpUi *ui, int race)
 	b->log_count = 0;
 	kp_ui_music_stop(ui);
 	kp_ui_music_play(ui, MUSIC[race]);
-	if (ui->game != NULL && !ui->menus.multiplayer && !(kp_scalar(ui->game, KP_CHEATS) & CHEAT_NOGLUES)) {
-		int64_t key = kp_scalar(ui->game, KP_MISSION_INDEX);
-		if (key != KP_NIL) text = kp_ui_establishing_text(ui, (uint16_t)key, 0, name);
-	}
+	if (ui->game != NULL) text = kp_ui_mission_text(ui, ui->game, kp_scalar(ui->game, KP_MISSION_INDEX), 0, name);
 	if (text != NULL && kp_ui_credits_open(ui, text) >= 0) {
 		b->stage = KP_UI_ROOM_TEXT;
 		return 0;
@@ -823,8 +819,7 @@ int32_t kp_ui_ready_room_continue(KpUi *ui)
 {
 	KpUiBriefing *b = br(ui);
 	if (b->stage != KP_UI_ROOM_TEXT || !ui->credits.done) return b->stage == KP_UI_ROOM_OPEN ? b->dialog : -1;
-	kp_ui_destroy_dialog(ui, ui->credits.dialog);
-	ui->credits.dialog = -1;
+	kp_ui_credits_end(ui);
 	return open_room(ui);
 }
 

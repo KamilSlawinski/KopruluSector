@@ -2504,6 +2504,13 @@ int kp_ui_credits_epilog_close(KpUi *ui);
 #define KP_UI_ESTABLISHING_NAME 64
 /* The establishing (or the finale's) text file of a mission key, written to name; NULL when the table has none. */
 const char *kp_ui_establishing_text(KpUi *ui, uint16_t mission, int finale, char name[KP_UI_ESTABLISHING_NAME]);
+/* The text a game's mission key shows (ShowMissionEstablishingText 0x414f70, finale: ShowMissionFinaleText 0x414fc0):
+ * its table's name, only offline, without the noglues cheat in the game's cheats and for a nonzero key; NULL none. */
+const char *kp_ui_mission_text(KpUi *ui, const struct KpGame *game, int64_t mission, int finale,
+	char name[KP_UI_ESTABLISHING_NAME]);
+/* A credits screen's end that leaves the music to its caller (the establishing and finale texts): its dialog and
+ * script released. */
+void kp_ui_credits_end(KpUi *ui);
 void kp_ui_credits_free(KpUi *ui);
 /* The title screen (kp_ui_title.c). CreateTitleScreen 0x4b5570: rez\titledlg.bin over glue\title\title.pcx with its
  * palette, tFont.pcx's colour rows, the title's music, the cursor hidden, the loading text shown and its 500 ms

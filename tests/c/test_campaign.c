@@ -120,9 +120,11 @@ static void next_scenario_names(KpT *T)
 	}
 }
 
-/* Each chain from its first mission: after every game the score screen's RecordNextMissionReached 0x4bb970, then
- * AdvanceCampaignAfterGame 0x4bb790 (with the name the mission's SetNextScenario left); a cinematic is played and
- * the advance runs again. The next mission, the profile's progress and the chain's end are the original's. */
+/* Each chain from its first mission: after every game the score screen's OK, AdvanceCampaignAfterGame 0x4bb790 (with
+ * the name the mission's SetNextScenario left; RecordNextMissionReached 0x4bb970 is for the screen's other results);
+ * a cinematic is played and the advance runs again. The next mission, the profile's progress and the chain's end are
+ * the original's; a lost mission leaves the profile as it was (the emulator saw no save: the golden has no progress),
+ * and only a won one's key goes to its finale text (ShowMissionFinaleText 0x414fc0). */
 static void chains(KpT *T)
 {
 	const KpCampaign *c = load(T);
@@ -148,12 +150,20 @@ static void chains(KpT *T)
 			int64_t cinematics[8];
 			int count;
 			KpCampaignStep step;
+			char before[128];
 			kp_t_eq(T, run.mission, mission, "%s mission %lld", name, (long long)mission);
+			progress(profile, before, sizeof before);
 			kp_campaign_after_game(c, &run, profile, result, kp_json_field_str(g, "next_scenario", NULL), &step, cinematics,
 				&count, 8);
+			kp_t_eq(T, step.finale, result == KP_CAMPAIGN_RESULT_VICTORY ? mission : 0, "%s mission %lld: the finale's key",
+				name, (long long)mission);
 			if (result != KP_CAMPAIGN_RESULT_VICTORY) {
+				char after[128];
 				kp_t_eq(T, step.kind, KP_CAMPAIGN_STEP_RESTART, "%s mission %lld: a lost mission restarts", name,
 					(long long)mission);
+				progress(profile, after, sizeof after);
+				kp_t_ok(T, !want, "%s mission %lld: the original saved no progress", name, (long long)mission);
+				kp_t_eq_str(T, after, before, "%s mission %lld: the profile as it was", name, (long long)mission);
 			} else if (kp_json_get(g, "next_mission")) {
 				kp_t_eq(T, step.kind, KP_CAMPAIGN_STEP_MISSION, "%s mission %lld: the next game", name, (long long)mission);
 				kp_t_eq(T, step.mission, kp_json_field_int(g, "next_mission", -1), "%s mission %lld", name, (long long)mission);

@@ -70,8 +70,8 @@
 #     Skip Tutorial, the game's after the room's Start and a load), a replay
 #     (replay.kps: a game's LastReplay.rep played back to the same simulation state, its console and its end), with an
 #     install that has its maps folder a Play Custom game (custom_melee.kps: the glue's screen by clicks and drop-downs,
-#     the game, its replay through Load Replay to the same state; custom_victory.kps: a game won, its score screen and
-#     its replay to its end) and a network game's two seats in one process
+#     the game, its replay through Load Replay to the same state; custom_victory.kps: a game won, its score screen, the
+#     title's music after it and its replay to its end) and a network game's two seats in one process
 #     (seats_melee.kps with --map on its (2)Boxer.scm and --seats 2: each seat's orders, the seat switched, the seats'
 #     shared hashes the same every frame) and a network game of two programs over UDP on 127.0.0.1 (net_host.kps and
 #     net_join.kps: the host found only by its address, typed in the join screen's Address popup; the shared hash the

@@ -974,9 +974,10 @@ static void victory_goes_through_the_score_screen_to_the_next_game(KpT *T)
 /* A won game the campaign has no step for leads from its score screen to the main menu (RunScoreScreen 0x461940: glue
  * state 0 when AdvanceCampaignAfterGame 0x4bb790 returns 0), not to the run's campaign menu nor to the step the game
  * before it ended the campaign with: a game without a run (a mission without a campaign row), and an expansion's run
- * whose row is in no table. */
+ * whose row is in no table. The game before's finale text (its run's mission 63) is not this score screen's. */
 static void victory_without_a_step_opens_the_main_menu(KpT *T)
 {
+	enum { FINALE_MISSION = 63 };
 	int part;
 	for (part = 0; part < 2; part++) {
 		Host *H = glue_host(T, 0);
@@ -984,6 +985,8 @@ static void victory_without_a_step_opens_the_main_menu(KpT *T)
 		play(H, part == 0 ? PROTOSS01 : EXPANSION_PROTOSS01);
 		if (part == 0) {
 			H->f.campaign.has_run = 0;
+			H->f.campaign.run.mission = FINALE_MISSION; /* the game before's run and step */
+			H->f.campaign.step_finale = FINALE_MISSION;
 		} else {
 			kp_t_ok(T, H->f.campaign.has_run && H->f.campaign.run.expansion != 0, "the expansion's run");
 			H->f.campaign.run.row.table = -1;
@@ -996,10 +999,16 @@ static void victory_without_a_step_opens_the_main_menu(KpT *T)
 		kp_t_eq(T, H->f.glue.screen, KP_GLUE_SCORE, "the score screen");
 		kp_t_eq(T, H->f.campaign.has_next, 0, "no next game");
 		kp_t_eq(T, H->f.campaign.step_glue, KP_GLUE_MAIN, "no step of its own");
+		if (part == 0) kp_t_eq(T, H->f.campaign.step_finale, 0, "no finale key of its own");
+		kp_t_ok(T, H->f.glue.finale[0] == 0, "part %d: no finale text", part);
 		wait_for(H, "rez\\gluscore.bin", MENU_FRAMES);
 		click(H, SCORE_CONTINUE);
 		for (k = 0; k < END_FRAMES && H->f.glue.screen != KP_GLUE_MENUS; k++) frame(H);
 		in_menus(H, KP_GLUE_MAIN, part == 0 ? "without a run" : "a run without its row");
+		/* RunScoreScreen 0x461940 ends the score's music (StopMusicFadeOut 0x46f040): the menu plays the title's (the
+		 * host takes its command with the next frame's sounds) */
+		frame(H);
+		music_is(H, MUSIC_TITLE, MUSIC_TITLE, "the main menu after the score screen");
 	}
 }
 
@@ -1108,6 +1117,68 @@ static void score_cinematics_play_before_the_next_game(KpT *T)
 	frame(H);
 	kp_t_eq(T, H->builds, builds + 1, "then it starts");
 	kp_t_eq(T, H->f.glue.screen, KP_GLUE_ROOM, "its ready room");
+}
+
+/* The catalog's mission of a campaign mission key; skips the test without its file. */
+static const char *mission_of_key(Host *H, int64_t key)
+{
+	static char path[128];
+	const char *need[] = { path, NULL };
+	int k;
+	for (k = 0; k < H->data->mission_count; k++) {
+		const KpDataMission *m = &H->data->missions[k];
+		if (m->catalog && m->index == key) {
+			snprintf(path, sizeof path, "missions/%s", m->name);
+			kp_t_need(H->T, need);
+			return m->name;
+		}
+	}
+	kp_t_fail(H->T, "no mission of key %lld", (long long)key);
+}
+
+/* The victory of mission 63 (the expansion's Zerg 9b, the one key of the finale's table 0x4ebda8): the score screen's
+ * Continue runs AdvanceCampaignAfterGame 0x4bb790, whose ShowMissionFinaleText 0x414fc0 shows FinZ09bx modally under
+ * the score's music (the emulator's chain single-m63: 34 virtual s between the advance and the next row), before the
+ * next game; then RunScoreScreen 0x461940 stops the music and mission 64's room opens. With the noglues cheat (0x414fc0's
+ * guard, as the establishing text's) the room comes at once. */
+static void finale_text_follows_the_score_screens_continue(KpT *T)
+{
+	enum { FINALE_MISSION = 63, NEXT_MISSION = 64 };
+	int part;
+	for (part = 0; part < 2; part++) {
+		Host *H = glue_host(T, 0);
+		const char *name = mission_of_key(H, FINALE_MISSION);
+		KpGame *g;
+		int k, builds, track;
+		play(H, name);
+		g = H->f.game.session->g;
+		if (part == 1) kp_scalar_set(g, KP_CHEATS, kp_cheats(g) | KP_CHEAT_NOGLUES);
+		win(H);
+		kp_t_eq(T, H->f.campaign.step_finale, FINALE_MISSION, "part %d: the step's finale", part);
+		wait_for(H, "rez\\gluscore.bin", MENU_FRAMES);
+		kp_t_eq_str(T, H->f.glue.finale, part == 0 ? "FinZ09bx" : "", "part %d: the score screen's finale", part);
+		track = H->music_track;
+		kp_t_ok(T, H->music_playing, "part %d: the score's music", part);
+		builds = H->builds;
+		click(H, SCORE_CONTINUE);
+		if (part == 0) {
+			const KpUiFile *text = kp_ui_glue_file(H->f.view.ui, "rez\\FinZ09bx.txt");
+			wait_for(H, "rez\\credits.bin", MENU_FRAMES);
+			kp_t_ok(T, H->f.glue.screen == KP_GLUE_SCORE && H->f.glue.finale_open, "the finale text after the OK");
+			kp_t_ok(T, text != NULL && H->f.view.ui->credits.text == (const char *)text->data, "FinZ09bx's");
+			kp_t_eq(T, H->builds, builds, "no next game before its end");
+			kp_t_ok(T, H->music_playing && H->music_track == track, "under the score's music (track %d, %s)",
+				H->music_track, H->music_playing ? "playing" : "stopped");
+			key(H, 0x1b); /* its Escape ends it */
+		}
+		for (k = 0; k < END_FRAMES && H->f.glue.screen != KP_GLUE_ROOM; k++) frame(H);
+		kp_t_eq(T, H->f.glue.screen, KP_GLUE_ROOM, "part %d: the next mission's room", part);
+		kp_t_eq(T, H->builds, builds + 1, "part %d: its game", part);
+		kp_t_eq(T, kp_scalar(H->f.game.session->g, KP_MISSION_INDEX), NEXT_MISSION, "part %d: mission %d", part,
+			NEXT_MISSION);
+		kp_t_ok(T, !H->f.glue.finale_open && (part == 1 || H->f.view.ui->credits.text != (const char *)kp_ui_glue_file(
+			H->f.view.ui, "rez\\FinZ09bx.txt")->data), "part %d: the finale's text gone (the room's own may run)", part);
+	}
 }
 
 /* The in-game menus' Restart: the mission again from its ready room, the run kept. */
@@ -5623,6 +5694,7 @@ static const KpTest TESTS[] = {
 	{ "victory_without_a_step_opens_the_main_menu", victory_without_a_step_opens_the_main_menu, 0 },
 	{ "score_screen_lists_every_player_and_the_games_time", score_screen_lists_every_player_and_the_games_time, 0 },
 	{ "score_cinematics_play_before_the_next_game", score_cinematics_play_before_the_next_game, 0 },
+	{ "finale_text_follows_the_score_screens_continue", finale_text_follows_the_score_screens_continue, 0 },
 	{ "restart_plays_the_mission_again_from_its_room", restart_plays_the_mission_again_from_its_room, 0 },
 	{ "quit_mission_opens_the_campaign_menu", quit_mission_opens_the_campaign_menu, 0 },
 	{ "load_replay_lists_refuses_and_plays_the_last_game", load_replay_lists_refuses_and_plays_the_last_game, 0 },

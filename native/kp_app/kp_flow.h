@@ -302,6 +302,7 @@ typedef struct {
 	int step_glue;         /* the menu the score screen leads to when no game follows (KP_GLUE_*) */
 	int step_epilog;       /* the campaign ended in the epilog (KP_CAMPAIGN_STEP_EPILOG): it comes before that menu */
 	int step_expansion;    /* the ended run's expansion byte (0x536720): the epilog's text and credits */
+	int64_t step_finale;   /* the won mission's key whose finale text the score screen's OK shows first, 0 none */
 	int step_cinematics[KP_APP_STEP_CINEMATICS], step_cinematic_count; /* the cinematic rows between the finished
 	                                                                      * mission and the next step */
 	KpCarry next_carry;

@@ -184,15 +184,6 @@ static void record_progress(const KpCampaign *c, const KpCampaignRun *run, KpCam
 	if (r && field[r->race] < r->mission) field[r->race] = r->mission;
 }
 
-void kp_campaign_record_next_reached(const KpCampaign *c, const KpCampaignRun *run, KpCampaignProfile *p)
-{
-	KpCampaignRef ref = current_row(c, run);
-	const KpCampaignRow *r = kp_campaign_row(c, ref);
-	if (!r || r->mission == 0) return;
-	ref.index++;
-	record_progress(c, run, p, ref);
-}
-
 /* The glue state of the ready room of a race (any other race: Protoss's). */
 static int64_t ready_room(int64_t race)
 {
@@ -210,6 +201,7 @@ void kp_campaign_advance(const KpCampaign *c, KpCampaignRun *run, KpCampaignProf
 		out->kind = KP_CAMPAIGN_STEP_RESTART;
 		return;
 	}
+	out->finale = run->mission; /* ShowMissionFinaleText 0x414fc0 of the mission key 0x526524, before the lookup */
 	ref = current_row(c, run);
 	r = kp_campaign_row(c, ref);
 	if (!r || r->mission == 0) return;
@@ -256,15 +248,19 @@ void kp_campaign_advance(const KpCampaign *c, KpCampaignRun *run, KpCampaignProf
 	out->glue = ready_room(r->race);
 }
 
-/* AdvanceCampaignAfterGame 0x4bb790 through the cinematic rows it meets (mode 10 plays each, then advances again). */
+/* AdvanceCampaignAfterGame 0x4bb790 through the cinematic rows it meets (mode 10 plays each, then advances again);
+ * the step's finale is the first advance's (kp_campaign_after_game). */
 static void advance_past_cinematics(const KpCampaign *c, KpCampaignRun *run, KpCampaignProfile *p, int won,
 	KpCampaignStep *out, int64_t *cinematics, int *count, int max)
 {
+	int64_t finale;
 	kp_campaign_advance(c, run, p, won, out);
+	finale = out->finale;
 	while (out->kind == KP_CAMPAIGN_STEP_CINEMATIC) {
 		if (*count < max) cinematics[(*count)++] = out->cinematic;
 		kp_campaign_advance(c, run, p, 1, out);
 	}
+	out->finale = finale;
 }
 
 void kp_campaign_after_game(const KpCampaign *c, KpCampaignRun *run, KpCampaignProfile *p, int64_t result,
@@ -272,7 +268,6 @@ void kp_campaign_after_game(const KpCampaign *c, KpCampaignRun *run, KpCampaignP
 {
 	snprintf(run->pending, sizeof run->pending, "%s", next_scenario ? next_scenario : "");
 	*count = 0;
-	kp_campaign_record_next_reached(c, run, p);
 	advance_past_cinematics(c, run, p, result == KP_CAMPAIGN_RESULT_VICTORY, out, cinematics, count, max);
 }
 

@@ -5,7 +5,8 @@
 # (ApplyPendingResults 0x4be020), the victory dialog's Return opens the score screen. Its Save Replay (a custom game's,
 # SaveReplayButtonProc 0x4620c0) opens the save-replay dialog over it: the run's replays folder lists nothing (the
 # dialog leaves LastReplay out), a typed name, OK copies LastReplay.rep to it and the button is disabled. The score's
-# Ok leads to the campaign menu (a custom game has no next scenario). Load Replay lists the saved replay first (before
+# Ok leads to the campaign menu (a custom game has no next scenario), where the title's track plays: RunScoreScreen
+# 0x461940 ended the score's music (StopMusicFadeOut 0x46f040) and the menu starts its own. Load Replay lists the saved replay first (before
 # LastReplay) and plays it: the same state at the marked step, and the replay's end where the game ended. Text input
 # (its IME) is on only while an edit box has the focus, as SetKoreanImeEnabled 0x43f3f0 turns a Korean IME on around
 # the text dialogs and off for play: the name's, the message line's, Save Replay's. tools/ci.sh runs it with --data on
@@ -76,6 +77,9 @@ wait frames 2
 expect text.input == 0
 click control gluscore.ok
 wait screen gluCmpgn
+wait frames 2
+# RunScoreScreen 0x461940 stopped the score's music (StopMusicFadeOut 0x46f040): the campaign menu plays the title's
+expect music.playing == 1 and music.track == 22
 
 click control glucmpgn.replay
 wait screen gluCustm
