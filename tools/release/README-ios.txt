@@ -4,8 +4,9 @@ A from-scratch reimplementation of StarCraft + Brood War 1.17 over SDL3.
 https://github.com/n0madic/KopruluSector
 
 THIS PACKAGE HOLDS NO GAME DATA. The player plays from a repack that you make, on your own
-computer, from your own copy of StarCraft: Brood War 1.17.0.1 or StarCraft: Remastered. Please
-do not share the repack, nor an IPA that has the repack put into it.
+computer, from your own copy of StarCraft: Brood War 1.17.0.1 (or 1.16.1, or 1.18.8) or
+StarCraft: Remastered. Please do not share the repack, nor an IPA that has the repack put
+into it.
 
 Needs an iPhone or iPad with iOS 15 or later (64-bit Arm). The repack is about 1.4 GB (less
 without the cinematics and the HD art).

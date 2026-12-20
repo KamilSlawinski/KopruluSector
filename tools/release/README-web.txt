@@ -4,8 +4,8 @@ A from-scratch reimplementation of StarCraft + Brood War 1.17 over SDL3, in WebA
 https://github.com/n0madic/KopruluSector
 
 THIS PACKAGE HOLDS NO GAME DATA. The player plays from a repack that you make, on your own
-computer, from your own copy of StarCraft: Brood War 1.17.0.1 or StarCraft: Remastered. Please
-do not share the repack and do not put it on a public server.
+computer, from your own copy of StarCraft: Brood War 1.17.0.1 (or 1.16.1, or 1.18.8) or
+StarCraft: Remastered. Please do not share the repack and do not put it on a public server.
 
 1. Make the repack, once (minutes; it needs kp_convert, which is in the macOS, Windows and Linux
    archives of the same release):

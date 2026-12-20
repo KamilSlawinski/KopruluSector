@@ -4,8 +4,8 @@ A from-scratch reimplementation of StarCraft + Brood War 1.17 over SDL3.
 https://github.com/n0madic/KopruluSector
 
 THIS PACKAGE HOLDS NO GAME DATA. You need your own copy of StarCraft: Brood War 1.17.0.1
-or StarCraft: Remastered; the game reads it from the install, as it runs. Nothing is converted
-and nothing is cached on disk. Please do not share the game's files.
+(or 1.16.1, or 1.18.8) or StarCraft: Remastered; the game reads it from the install, as it
+runs. Nothing is converted and nothing is cached on disk. Please do not share the game's files.
 
 Starting
   macOS    open KopruluSector.app
