@@ -399,13 +399,13 @@ static void gpu_metallib_is_its_msls(KpT *T, const KpGfxGpuShader *sh, int n)
 	uint8_t digest[KP_SHA256_SIZE];
 	if (!sh->metallib) { /* Metal compiles its MSL at the start (the generator warned) */
 		kp_t_ok(T, getenv(METALLIB_REQUIRED) == NULL,
-			"stage %d has no metallib: regenerate native/kp_gfx/kp_gfx_gpu_shaders.c with Xcode's Metal toolchain", n);
+			"stage %d has no metallib: regenerate src/kp_gfx/kp_gfx_gpu_shaders.c with Xcode's Metal toolchain", n);
 		return;
 	}
 	kp_sha256(sh->msl, sh->msl_size, digest);
 	kp_sha256_hex(digest, hex);
 	kp_t_ok(T, sh->metallib_msl_sha256 && strcmp(hex, sh->metallib_msl_sha256) == 0,
-		"stage %d's metallib comes from another MSL: regenerate native/kp_gfx/kp_gfx_gpu_shaders.c", n);
+		"stage %d's metallib comes from another MSL: regenerate src/kp_gfx/kp_gfx_gpu_shaders.c", n);
 	kp_t_ok(T, sh->metallib_size > 4 && memcmp(sh->metallib, "MTLB", 4) == 0 && KP_GFX_GPU_METAL[0],
 		"stage %d's metallib and its compiler's version", n);
 #endif
@@ -431,8 +431,8 @@ static void gpu_shaders_are_current(KpT *T)
 			kp_sha256(text, (size_t)len, digest);
 			kp_sha256_hex(digest, hex);
 			kp_t_ok(T, strcmp(hex, sh->sha256) == 0 && memcmp(&st, &sh->stage, sizeof st) == 0,
-				"program %d's %s stage changed: regenerate native/kp_gfx/kp_gfx_gpu_shaders.c (build/cmake/kp_gfx_gpu_gen"
-				" native/kp_gfx/kp_gfx_gpu_shaders.c)", k, f ? "fragment" : "vertex");
+				"program %d's %s stage changed: regenerate src/kp_gfx/kp_gfx_gpu_shaders.c (build/cmake/kp_gfx_gpu_gen"
+				" src/kp_gfx/kp_gfx_gpu_shaders.c)", k, f ? "fragment" : "vertex");
 			kp_t_ok(T, sh->spirv_size >= 20 && sh->spirv_size % 4 == 0 && sh->spirv[0] == 0x07230203u, "stage %d's SPIR-V",
 				n);
 			kp_t_ok(T, sh->msl_size == strlen(sh->msl) && strstr(sh->msl, f ? "fragment main0_out main0(" :

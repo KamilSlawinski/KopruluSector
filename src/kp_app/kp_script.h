@@ -2,7 +2,7 @@
  * Scripted runs of the product (koprulu --script FILE; the language in docs/formats/script.md, ADR 0017): a script's
  * lines parsed into steps, then run a frame at a time over a host. One command a line, `#` a comment; no variables,
  * branches or loops. Headless: the host resolves the names a script uses (keys, values, conditions, controls...), runs
- * its inputs and observations, gives the values and the clock. The product's host is native/kp_app/sdl/kp_app_script.c
+ * its inputs and observations, gives the values and the clock. The product's host is src/kp_app/sdl/kp_app_script.c
  * (over kp_script_flow.c), the tests' a recording one (tests/c/test_script.c).
  *
  * A frame's steps (kp_script_frame, called after the frame is drawn and before it is shown):

@@ -865,7 +865,7 @@ typedef struct {
 KpCtx kp_ctx_unit(KpGame *g, int64_t n);
 void kp_ctx_restore(KpGame *g, KpCtx c);
 
-/* The unit fields the layers over the simulation read (ADR 0023): the interface (src/ui), the application and the
+/* The unit fields the layers over the simulation read (ADR 0023): the interface (kp_core/ui), the application and the
  * presentation read a unit through kp_unit_get_<field> of these only, never g->u (tools/boundaries.sh); a field they
  * need joins the list. No range check, as the reads they replace: n is a record 0..KP_FLINGIES. */
 #define KP_UNIT_VIEW_FIELDS(X) \

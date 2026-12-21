@@ -13,20 +13,20 @@ Two games and two interfaces have to live in one process: a rewind that shows a 
 
 ## Decision
 
-1. **No mutable static or global state in `native/kp_core/src`.** A table is a constant, written out or generated (`tools/native/crc32_table.py` writes the Ogg CRC's next to the CRC-32's); state belongs to `KpGame` or `KpUi`.
+1. **No mutable static or global state in `src/kp_core` (`game`, `defs`, `ui`).** A table is a constant, written out or generated (`tools/native/crc32_table.py` writes the Ogg CRC's next to the CRC-32's); state belongs to `KpGame` or `KpUi`.
    - The creep borders' rank by neighbour mask is one constant table (`KP_CREEP_BORDER_RANKS`, `RANK[SHAPE[mask]]` of BuildCreepShapeTable 0x4bff60 and BuildCreepShapeRanks 0x4c0010); only masks 0..255 index it.
    - The menus' variables are fields of `KpUiMenus` (`popup_procs`, `saved_result`, `login_dialog`, `map_list` (then `replay_list`) and the rest), with the values the statics started with. `KpUiMenus.modal[].saved_result`, which nothing used, is gone. The episode button draws through `kp_ui_flc_draw_button` instead of keeping the flic button's draw function.
    - The one process-wide variable left is `kp_smk.c`'s `video_codec`, set once before any game (`kp_smk_set_video`).
    - `tools/boundaries.sh` (a step of `tools/ci.sh`) reads the sources for a static that is no function and no constant, and fails on any but `video_codec`.
-2. **Two libraries** (stage B). `native/kp_core/src/core` and `src/defs` build `kp_sim`; `src/ui` builds `kp_ui`, which links `kp_sim`. `kp_sim`'s include paths do not hold `src/ui`, so an include of the interface from the simulation fails to compile; the C++11 check sees both.
-   - `src/ui` holds the interface's rules (`kp_ui*.{h,c}`) and what only the interface and the layers over it use: the portraits' movies (`kp_smk`, `kp_index_map`) and the fog's view (`kp_fog_view`, presentation state, ADR 0009).
+2. **Two libraries** (stage B). `src/kp_core/game` and `kp_core/defs` build `kp_sim`; `kp_core/ui` builds `kp_ui`, which links `kp_sim`. `kp_sim`'s include paths do not hold `kp_core/ui`, so an include of the interface from the simulation fails to compile; the C++11 check sees both.
+   - `kp_core/ui` holds the interface's rules (`kp_ui*.{h,c}`) and what only the interface and the layers over it use: the portraits' movies (`kp_smk`, `kp_index_map`) and the fog's view (`kp_fog_view`, presentation state, ADR 0009).
    - The shared readers stay in the simulation: `kp_kpf`, `kp_files`, `kp_text`, `kp_utf8`, `kp_wav`, `kp_grp`; `kp_draw.c` too (it reads `kp_images_internal.h`).
    - The PCX helpers moved to the interface as `kp_ui_pcx_pixels`, `kp_ui_pcx_file` and `kp_ui_pcx_prefix` (`kp_ui_data.h`).
    - `kp_present` and `kp_oracle_lib` link `kp_ui`; no target links only `kp_sim` yet (the tools reach the interface through the data, `kp_data.h`, and the session, `kp_session.h`).
 3. **The units through named fields** (stage C). `KP_UNIT_VIEW_FIELDS` in `kp_game.h` lists the 53 fields that the interface, the scripts' flow and the health bars read; each gets `kp_unit_get_<field>(g, n)` (`kp_unit_get_loaded(g, n, k)` for the eight transport slots). The other fields have no getter outside the simulation.
    - The interface's writes go through four functions of the simulation (`kp_combat.c`, next to `kp_notify_attacked`, which sets the same fields): `kp_unit_set_blink` (a talking portrait's ping, RequestUnitTalking 0x4a7200), `kp_unit_blink_step` (the minimap's count-down, DrawLocalMinimapUnits 0x46e490), `kp_unit_silence_attack_notice` and `kp_units_tick_attack_notices` (the attack notices, ADR 0010).
    - These three fields (`KP_UNIT_VIEW_STATE`: `attack_notify_timer`, `last_event_timer`, `last_event_color`) are the units' view state. The save keeps them in a section of their own, `VIEW`, after `WRLD`; the state hash's total folds every section but `VIEW`, and the save's table lists `VIEW`'s hash too, which the load checks. `KP_SAVE_VERSION` is 3 (schema `0x009a8709ec54eb16`), `KP_HASH_VERSION` 2.
-   - `tools/boundaries.sh` fails on `->u.` or `KpUnits` in `native/kp_core/src/ui`, `native/kp_app` and `native/kp_present`. The tests and the oracle's tools reach the records on purpose and are not checked.
+   - `tools/boundaries.sh` fails on `->u.` or `KpUnits` in `src/kp_core/ui`, `src/kp_app` and `src/kp_present`. The tests and the oracle's tools reach the records on purpose and are not checked.
    - TODO: the local selection (`SELN`: `local_selection`, `circle_colors`, the sprites' selection flags) is view state as well, but the simulation's commands read it; it stays in the hash until it moves out of `KpGame`.
    - TODO: `KpUi.game` stays a mutable pointer. A `const` one needs the rest of the local player's state out of `KpGame` (the selection, the network selection's mirror `net_mirror` (in `KpGame` since 2026-11-29: the step's removals and deselections update it in the original's order, `kp_selection_commands`), the screen's and the placement's scalars, `crt`, `events`).
 4. **The scenario checked before its game** (stage D). Each check repeats a runtime stop and names it; only what runs is checked, as `validate_triggers` did: the evaluated conditions (ignored ones skipped, the first type 0 ends them) and the actions before the first type 0 not ignored. The messages have `validate_triggers`' form (`TRIG: trigger T action A: …`).
@@ -61,7 +61,7 @@ review of 2026-11-27 it is three libraries, each over the ones before it:
    flow's files, over `kp_app_net`. The product and `kp_oracle_lib` link it.
 
 `CMakeLists.txt` names each layer's modules (`KP_APP_DATA_MODULES`, `KP_APP_NET_MODULES`, `KP_APP_FLOW_MODULES`) and
-refuses a source of `native/kp_app` that is in none. The sources stay in one folder (the paths the documents name), so
+refuses a source of `src/kp_app` that is in none. The sources stay in one folder (the paths the documents name), so
 the include path cannot keep the layers apart: `tools/boundaries.sh` reads those lists and fails on a source or header
 that includes a later layer's header, directly or through others, with the chain (a header without a source,
 `kp_casc.h`, `kp_ogg_crc_table.h`, is under them all). The session sits with the turn hub and the turns in the flow:

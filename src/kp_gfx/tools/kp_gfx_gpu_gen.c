@@ -3,7 +3,7 @@
  * the transform (kp_gfx_gpu_glsl.c), glslangValidator (Vulkan GLSL 450 to SPIR-V), spirv-val, and spirv-cross (SPIR-V to
  * MSL, the bindings as decorated); where Xcode's Metal toolchain is, metal and metallib build each stage's metallib
  * from its MSL, which Metal then loads without compiling it at the start. The output is the committed
- * native/kp_gfx/kp_gfx_gpu_shaders.c: the platforms' builds need none of these tools, and test_gfx checks the file
+ * src/kp_gfx/kp_gfx_gpu_shaders.c: the platforms' builds need none of these tools, and test_gfx checks the file
  * against the transform (its reflection and the SHA-256 of each stage's text) and each metallib against its MSL.
  *
  * Without the Metal toolchain (Linux, a Mac without the download) a stage keeps the metallib this program was built
@@ -337,7 +337,7 @@ int main(int argc, char **argv)
 	check = argc == 3 && strcmp(argv[1], "--check") == 0;
 	out = argc == 2 + check ? argv[argc - 1] : NULL;
 	if (!out || out[0] == '-') { /* a lone --check names no file: it would be written as one named so */
-		fprintf(stderr, "usage: kp_gfx_gpu_gen [--check] native/kp_gfx/kp_gfx_gpu_shaders.c\n");
+		fprintf(stderr, "usage: kp_gfx_gpu_gen [--check] src/kp_gfx/kp_gfx_gpu_shaders.c\n");
 		return 2;
 	}
 	/* the stages: each vertex stage once, then its programs' fragment stages */

@@ -106,7 +106,7 @@ TBL_FILES = {
 
 
 def columns_section(layouts: tuple[dat.DatFile, ...]) -> bytes:
-    """Self-describing column table so the loader (native/kp_core/src/core/kp_dat.c) needs no copy of the layout.
+    """Self-describing column table so the loader (src/kp_core/game/kp_dat.c) needs no copy of the layout.
 
     u16 file count; per file: fourcc, u16 records, u16 column count; per column:
     u8 element size, u8 elements per id, u16 count, u16 first id, u32 byte offset,
@@ -827,7 +827,7 @@ def build_grpmeta(gs: GrpSet, *, profile_id: str, data_set_hash: bytes) -> Conta
 def atlas_frame_offsets(gs: GrpSet) -> list[int]:
     """grpmeta AFRM: per GRPS entry its first frame within its atlas (the frames of the atlas's
     earlier entries, in GRPS order); the pack's FRMS record of frame f of entry e is
-    ATLS.first(atlas of e) + AFRM[e] + f (the pack the runtime builds, native/kp_present/kp_pages.c)."""
+    ATLS.first(atlas of e) + AFRM[e] + f (the pack the runtime builds, src/kp_present/kp_pages.c)."""
     used: dict[str, int] = {}
     out = []
     for e in gs.grps:

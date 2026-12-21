@@ -54,7 +54,7 @@ A large part of the containers is the original files unchanged: the DAT tables, 
 
 ## Consequences
 
-- CascLib.h includes C++ headers: C reaches it through `native/kp_app/kp_casc.cpp` (`kp_casc.h`). StormLib.h includes `windows.h` on Windows, whose macros rename fields of the project's headers (`near`): it is included last, and stage D1 keeps it in files of its own.
+- CascLib.h includes C++ headers: C reaches it through `src/kp_app/kp_casc.cpp` (`kp_casc.h`). StormLib.h includes `windows.h` on Windows, whose macros rename fields of the project's headers (`near`): it is included last, and stage D1 keeps it in files of its own.
 - StormLib and CascLib handles are not shared between threads: the music, the movies and the HD page thread open their own.
 - The CI step "data readers" runs `kp_data_probe` with `KOPRULU_ORIGINAL` and `KOPRULU_SCR`.
 - Remastered's rebuilds exist twice, the converter's (`converter/casc/rebuild.py`, for the repack and the platforms' builds) and `kp_res`'s (`kp_scr.c`, `kp_res_scr.c`): `kp_data_probe --digests` and `converter scr-digests` list each file's status and SHA-256, and the CI step compares the lists over a Remastered install.

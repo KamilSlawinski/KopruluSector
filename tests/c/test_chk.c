@@ -19,11 +19,11 @@
 #include "kp_map_preview.h"
 #include "kp_sha256.h"
 #include "kp_text.h"
-#include "../../native/kp_core/src/core/kp_campaign.h"
-#include "../../native/kp_core/src/core/kp_chk.h"
-#include "../../native/kp_core/src/core/kp_derive.h"
-#include "../../native/kp_core/src/core/kp_mission.h"
-#include "../../native/kp_core/src/core/kp_terrain.h"
+#include "../../src/kp_core/game/kp_campaign.h"
+#include "../../src/kp_core/game/kp_chk.h"
+#include "../../src/kp_core/game/kp_derive.h"
+#include "../../src/kp_core/game/kp_mission.h"
+#include "../../src/kp_core/game/kp_terrain.h"
 
 #define FIXTURE_CHK KP_T_FIXTURE_FILES "campaign/fixture/staredit/scenario.chk"
 #define FIXTURE_WAV_DATA 4410

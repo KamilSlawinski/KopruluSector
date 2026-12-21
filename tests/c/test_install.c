@@ -1,5 +1,5 @@
 /*
- * Where a desktop build looks for the player's install (native/kp_app/kp_install.c; ADR 0029): the usual folders of each
+ * Where a desktop build looks for the player's install (src/kp_app/kp_install.c; ADR 0029): the usual folders of each
  * platform, the remembered folder's file, and the order the folders are tried in, over a probe that names the folders
  * that hold an install.
  */

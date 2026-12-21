@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The native step bench on an Android phone (plan §10, ADR 0008): builds native/kp_core/tools/kp_bench and kp_replay
+# The native step bench on an Android phone (plan §10, ADR 0008): builds src/kp_core/tools/kp_bench and kp_replay
 # with the Android NDK for arm64 (the repository's CMake over the NDK's toolchain: the tools read the original data
 # through kp_res, ADR 0018), pushes them with the repack's core group (make repack), the scenario's CHK and its replay
 # (kp_oracle export_replay from the scenario's golden, built on the host by `cmake --build build/cmake`) to

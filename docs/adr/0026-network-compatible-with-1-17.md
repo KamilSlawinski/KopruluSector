@@ -15,7 +15,7 @@ Network play could follow the original's protocol or a protocol of the remake's 
 3. **The oracle is the original over an emulated Winsock.** The [full-game emulator](../research/full-game-emulation.md) runs the real `storm.dll` and `standard.snp`, and replaces only `ws2_32` and `wsock32` by a virtual LAN between emulator instances, with a bridge to real UDP on the loopback. Its recordings (the datagrams, Storm's calls, the turns, the lobby's screens, every instance's states) stay in the private workspace. Phase M's "no SNet HLE" is superseded: the network's branches can now be observed.
 4. **The layers follow the original's split:**
    - `kp_core`: the simulation and its network branches, and the sync command `0x37`'s inputs byte for byte (`ComputeSyncValue` `0x47a360`, the sprite visibility checksum `0x417540`–`0x417610`). The original computes the checksum in its draw path; Koprulu takes it inside the step, right after the first frame past a turn boundary, with the camera's row from the seat's interface.
-   - `kp_core/src/ui`: the original's Multiplayer screens.
+   - `kp_core/ui`: the original's Multiplayer screens.
    - `kp_app`: the game's network code (turn manager, lobby protocol, map transfer, chat, leaves).
    - `kp_app/net`: `kp_snet` (Storm's SNet, with the API the executable calls) over providers (UDP, the relay, an in-process loop for tests).
 5. **Storm and its providers are pure state machines.** Datagrams and the time go in; datagrams and events come out; there is no I/O inside. Tests drive them from recorded traffic and with simulated time.

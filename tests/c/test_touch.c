@@ -1,5 +1,5 @@
 /*
- * The touch layer's gestures (phase 10, ADR 0014; native/kp_app/kp_touch.c) over a host that records what they give:
+ * The touch layer's gestures (phase 10, ADR 0014; src/kp_app/kp_touch.c) over a host that records what they give:
  * a panel's press, the smart tap and its long press, the double tap, the box, the aim, a placement's confirmation, two
  * fingers, a list's tap and drag.
  */

@@ -1,7 +1,7 @@
-/* The interface's host (native/kp_app/kp_hud.h: the console of a game, its input and the glue's screens) and the
- * presentation's canvas and layout (native/kp_present: kp_canvas_*, kp_layout_*) over the generated data, on kp_ui's
+/* The interface's host (src/kp_app/kp_hud.h: the console of a game, its input and the glue's screens) and the
+ * presentation's canvas and layout (src/kp_present: kp_canvas_*, kp_layout_*) over the generated data, on kp_ui's
  * functions and fields and the oracle's games (kp_t_game). The rules of held keys and modifier sides are the SDL
- * host's own (native/kp_app/sdl/kp_app_input.c): their test here is what the window's keys do in kp_ui (kp_hud_key). */
+ * host's own (src/kp_app/sdl/kp_app_input.c): their test here is what the window's keys do in kp_ui (kp_hud_key). */
 #include "kp_test_app.h"
 #include "kp_test_ui.h"
 #include "kp_text.h"

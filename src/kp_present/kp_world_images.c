@@ -1,6 +1,6 @@
 /*
  * The world images' data (ADR 0002, composition by depth rank in ADR 0006): once per tick the draw list goes into one
- * RGBA32F texture that every family's pass reads (WORLD_VS_COMMON in native/kp_gfx/kp_gfx_shaders.c), each image with
+ * RGBA32F texture that every family's pass reads (WORLD_VS_COMMON in src/kp_gfx/kp_gfx_shaders.c), each image with
  * the remap or table row of its draw method:
  *   data[2 slot]     = (x, y, 0, 0): the tick's position in 1/256 world pixels
  *   data[2 slot + 1] = ((frame * KINDS + kind) * 2 + hflip, rank, row, layer)

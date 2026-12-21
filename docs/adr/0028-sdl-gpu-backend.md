@@ -6,7 +6,7 @@ approved the plan on 2026-11-22. Amends [ADR 0012](0012-sdl3-runtime.md) decisio
 ## Context
 
 ADR 0012 put the drawing on GLES 3.0 / WebGL2 / desktop GL behind a narrow backend interface
-(`native/kp_gfx/kp_gfx_internal.h`, the `kp_gb_*` operations). It deferred a native SDL_GPU backend (Metal, Vulkan,
+(`src/kp_gfx/kp_gfx_internal.h`, the `kp_gb_*` operations). It deferred a native SDL_GPU backend (Metal, Vulkan,
 D3D12) to stage S9. SDL 3.4.18's SDL_GPU is already built into every desktop product (`SDL_GPU:BOOL=ON`).
 
 SDL_GPU 3.4.18 has no ETC2 or EAC formats. The phones' HD sets keep their normal maps and occlusion in EAC and their

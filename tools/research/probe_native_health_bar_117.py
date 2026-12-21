@@ -8,7 +8,7 @@ timer levels, owned by the local player or not, hallucinated or not, with the wh
 and with cropped frames. The maximum energy comes from the original 0x434940 (no upgrades).
 The bitmap area around the bar is folded into the 32-bit hash of
 tests/c/test_present.c (health_bars_equal_original), which draws the same cases with
-native/kp_present/kp_health_bar.c.
+src/kp_present/kp_health_bar.c.
 
 Output: --golden tests/golden/oracle/health_bar/cases.json (inputs and hashes only, no retail
 bytes): per unit type [unit type, max energy (0x434940), cases, hash of the case hashes].

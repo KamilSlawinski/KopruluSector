@@ -2,32 +2,30 @@
 
 > **Historical record.** Written before phase S ([phaseS.md](phaseS.md)), when the runtime was Defold with Lua. The Defold build server, `tools/native/build.sh` and `tools/spike.sh` named below were removed in phase S; the build is CMake (`CMakeLists.txt`, `tools/product.sh`).
 
-Plan: phase 3N; decision and design: [ADR 0008](adr/0008-native-simulation-core.md), approved by the user on 2026-10-13. The simulation of phases 2–3 moves to `native/kp_core`, C99 in the common subset of C and C++. The Lua core is the line-by-line specification until parity, then it is removed.
+Plan: phase 3N; decision and design: [ADR 0008](adr/0008-native-simulation-core.md), approved by the user on 2026-10-13. The simulation of phases 2–3 moves to `src/kp_core`, C99 in the common subset of C and C++. The Lua core is the line-by-line specification until parity, then it is removed.
 
 ## Stages
 
 | Stage | Content | Status | Where |
 |---|---|---|---|
-| N.0 | library skeleton, local and build-server builds, integer helpers, the three generators, the `.kpd`/`.kpm` loaders | done 2026-10-13: see N.0 below | `native/kp_core/`, `tools/native/build.sh`, `tests/lua/test_kp_core.lua` |
-| N.1 | images, sprites, IScript | done 2026-10-13: see N.1 below | `native/kp_core/src/core/kp_images*`, `kp_sprite.c`, `kp_iscript_vm.c`; `src/lua/kp_images_lua.c`; `game/images/native.lua` |
-| N.2 | unit creation, pools, lists, the initial state | done 2026-10-13: see N.2 below | `native/kp_core/src/core/kp_game*`, `kp_units.c`, `kp_counts.c`, `kp_strength.c`, `kp_map_units.c`; `src/lua/kp_game_lua.c`, `kp_lua_bridge.c` |
-| N.3 | orders, dispatchers, timers, the command queue | done 2026-10-13: see N.3 below | `native/kp_core/src/core/kp_orders.c`, `kp_order_dispatch.c`, `kp_timers.c`, `kp_commands.c`, `kp_step.c`, … |
-| N.4 | movement, paths (`kp_path` merged), collisions, the spatial index | done 2026-10-13: see N.4 below | `native/kp_core/src/core/kp_movement.c`, `kp_flingy*.c`, `kp_spatial.c`, `kp_paths.c`, `kp_local_search.c`, `kp_placement.c`, `kp_collision.c`, `kp_repulse.c` |
-| N.5 | visibility, fog, detection, creep | done 2026-10-13: see N.5 below | `native/kp_core/src/core/kp_terrain.*`, `kp_fog.c`, `kp_detection.c`, `kp_creep.c` |
-| N.6 | saves, dump, draw list, events, viewer play mode, mission manager; Lua core removed; §10 on the device | done 2026-10-13: see N.6 below | `native/kp_core/src/core/kp_start.c`, `kp_rules.c`, `kp_hooks.c`, `kp_dump.c`, `kp_save.c`, `kp_draw.c`, `kp_game_data.c`; `native/kp_core/tools/`; `tools/lua/oracle.lua` |
+| N.0 | library skeleton, local and build-server builds, integer helpers, the three generators, the `.kpd`/`.kpm` loaders | done 2026-10-13: see N.0 below | `src/kp_core/`, `tools/native/build.sh`, `tests/lua/test_kp_core.lua` |
+| N.1 | images, sprites, IScript | done 2026-10-13: see N.1 below | `src/kp_core/game/kp_images*`, `kp_sprite.c`, `kp_iscript_vm.c`; `kp_images_lua.c`; `game/images/native.lua` |
+| N.2 | unit creation, pools, lists, the initial state | done 2026-10-13: see N.2 below | `src/kp_core/game/kp_game*`, `kp_units.c`, `kp_counts.c`, `kp_strength.c`, `kp_map_units.c`; `kp_game_lua.c`, `kp_lua_bridge.c` |
+| N.3 | orders, dispatchers, timers, the command queue | done 2026-10-13: see N.3 below | `src/kp_core/game/kp_orders.c`, `kp_order_dispatch.c`, `kp_timers.c`, `kp_commands.c`, `kp_step.c`, … |
+| N.4 | movement, paths (`kp_path` merged), collisions, the spatial index | done 2026-10-13: see N.4 below | `src/kp_core/game/kp_movement.c`, `kp_flingy*.c`, `kp_spatial.c`, `kp_paths.c`, `kp_local_search.c`, `kp_placement.c`, `kp_collision.c`, `kp_repulse.c` |
+| N.5 | visibility, fog, detection, creep | done 2026-10-13: see N.5 below | `src/kp_core/game/kp_terrain.*`, `kp_fog.c`, `kp_detection.c`, `kp_creep.c` |
+| N.6 | saves, dump, draw list, events, viewer play mode, mission manager; Lua core removed; §10 on the device | done 2026-10-13: see N.6 below | `src/kp_core/game/kp_start.c`, `kp_rules.c`, `kp_hooks.c`, `kp_dump.c`, `kp_save.c`, `kp_draw.c`, `kp_game_data.c`; `src/kp_core/tools/`; `tools/lua/oracle.lua` |
 
 ## N.0
 
 **Layout.**
-- `native/kp_core/src/core/`: the library. Plain C with no Defold or Lua headers:
+- `src/kp_core/game/`: the library. Plain C with no Defold or Lua headers:
   - `kp_int.h`: exact x86 arithmetic;
   - `kp_rng`: the game, CRT and portrait generators;
   - `kp_kpf`: the container, with CRC-32 and expectation checks;
   - `kp_dat`: the DAT columns;
   - `kp_mission`: the mission container.
-- `native/kp_core/src/lua/kp_core_lua.c`: the binding, standard Lua C API only.
-- `native/kp_core/src/defold/kp_core_ext.cpp` and `ext.manifest`: the extension, which registers the global `kp_core`.
-- `native/kp_core/tools/kp_load_check.c`: the sanitizer check of the loaders.
+- `src/kp_core/tools/kp_load_check.c`: the sanitizer check of the loaders.
 - `game/native.lua` finds the module: the extension's global in Defold, `build/native/kp_core.so` elsewhere.
 
 **Local builds** (`tools/native/build.sh`, no build server):
@@ -40,7 +38,7 @@ Plan: phase 3N; decision and design: [ADR 0008](adr/0008-native-simulation-core.
 - `kp_core.dat` equals `game/data/dat.lua` column by column, with the layout and the requirement tables.
 - `kp_core.mission` equals `game/data/mission.lua` for every mission and scenario in every field: META, the raw CHK sections, RULE, WAVS, WALK, RGNS, CONT and PACK.
 
-**Build server.** The engine with the extension builds for all four targets: macOS arm64, Android arm64, iOS arm64 and HTML5 (wasm). Every source of `src/core`, `src/lua` and `src/defold` is in the extension library.
+**Build server.** The engine with the extension builds for all four targets: macOS arm64, Android arm64, iOS arm64 and HTML5 (wasm). All the sources are in the extension library.
 - The server compiles the `.c` files as C++; the symbols come out mangled. The core headers therefore declare C linkage, so the linkage is the same under either compiler.
 - On the engine with the extensions, the headless Defold run passes all suites, including `test_kp_core`. The project's Defold test bundle carries no converted data, so there the data comparisons are skipped and the integer and generator suites run on the extension.
 
@@ -48,12 +46,12 @@ Plan: phase 3N; decision and design: [ADR 0008](adr/0008-native-simulation-core.
 
 ## N.1
 
-**The C world** (`native/kp_core/src/core/`) is game/images ported line by line: `kp_images.h` (records, settings, the hook interface), `kp_images.c` (world, list helpers, image operations), `kp_iscript_vm.c` (RunIScript), `kp_sprite.c` (sprites, lone thingies, fog ghosts, selection images). The data loaders `kp_grpmeta` and `kp_iscript` read `grpmeta.kpd` and `iscript.kpd`.
+**The C world** (`src/kp_core/game/`) is game/images ported line by line: `kp_images.h` (records, settings, the hook interface), `kp_images.c` (world, list helpers, image operations), `kp_iscript_vm.c` (RunIScript), `kp_sprite.c` (sprites, lone thingies, fog ghosts, selection images). The data loaders `kp_grpmeta` and `kp_iscript` read `grpmeta.kpd` and `iscript.kpd`.
 - Records are fixed arrays in the Lua world's key space. Every field is an `int32_t` holding exactly the number the Lua world holds, so the two compare field by field.
 - The world calls the unit, order and combat code through one dispatcher (`KpHookCall`), with the hook list of `game/images/iscript.lua`. A missing hook fails with the Lua message.
 - Where the Lua code raises an error, the C code calls `kp_images_fail`, which jumps (`longjmp`) to the caller's handler. Record indices read from fields that may hold `KP_NONE`, DAT values and IScript reads are checked; outside them the C code fails instead of reading out of bounds.
 
-**The Lua bridge** (`src/lua/kp_images_lua.c`, `game/images/native.lua`). Until the unit code moves to C, Lua code drives the C world through the API of `game/images/world.lua`:
+**The Lua bridge** (`kp_images_lua.c`, `game/images/native.lua`). Until the unit code moves to C, Lua code drives the C world through the API of `game/images/world.lua`:
 - the world is a userdata with every `World` method; `w.img`, `w.spr`, `w.thg` and `w.fog` are tables of field arrays, each a proxy over the C records; the lists, the rows and `w.vgrp` are proxies too;
 - the hooks are the Lua functions of `w.hooks`, called through `lua_pcall`; an error a hook raises comes back to the calling method and is raised with the same value;
 - the C world copies its data from the Lua tables of `opts.dat`, `opts.grp` and `opts.iscript`, one copy per set of tables (`kp_core.images.data`). Synthetic test data and a game's effective DAT therefore match exactly;
@@ -72,7 +70,7 @@ The C world suites run only with the LuaJIT JIT: the C world is the same under e
 
 ## N.2
 
-**The C game** (`native/kp_core/src/core/kp_game.h`) holds the state the ported modules own: the unit records (`KpUnits`, the 161 fields of `game/units/unit.lua`, records 1..1700), the unit lists, the player unit chains, the counters and per-player statistics, the strength tables and the cloak list. Every game field is an `int64_t` holding exactly the number the Lua game holds, so no field needs a choice of signedness: the Lua code stores both signed values (bounds of -1) and DWORDs (`visibility` 0xffffffff) in them.
+**The C game** (`src/kp_core/game/kp_game.h`) holds the state the ported modules own: the unit records (`KpUnits`, the 161 fields of `game/units/unit.lua`, records 1..1700), the unit lists, the player unit chains, the counters and per-player statistics, the strength tables and the cloak list. Every game field is an `int64_t` holding exactly the number the Lua game holds, so no field needs a choice of signedness: the Lua code stores both signed values (bounds of -1) and DWORDs (`visibility` 0xffffffff) in them.
 
 Ported line by line:
 - `kp_units.c`: `game/units/unit.lua` (pool, creation, completion, images, relocation, move targets, hit points, damage overlays);
@@ -82,10 +80,10 @@ Ported line by line:
 
 Unit removal (`remove.lua`) and ownership transfer (`owner.lua`) move with the selections and orders they depend on, in N.3.
 
-**The hybrid game** (`src/lua/kp_game_lua.c`). `kp_core.game.install(Game)` replaces the ported methods of the Lua Game table with C functions over a `KpGame`, created on the first call and kept as the game's `native` field:
+**The hybrid game** (`kp_game_lua.c`). `kp_core.game.install(Game)` replaces the ported methods of the Lua Game table with C functions over a `KpGame`, created on the first call and kept as the game's `native` field:
 - the C state is served with the shape of the Lua tables: `g.u[field][n]`, `g.lists.<name>`, `g.player_units`, the counters, `g.pstat`, `g.strength` are proxies; the C scalars (`units_allocated`, `error_code`, `cloaked_head`) go through the Game metatable;
 - the C code calls the methods still in Lua by name (`KP_LUA*`), reads Lua state not ported yet by path (`KP_GET`: `players[p].controller`, `orders.order[node]`), and reads the DAT values from `g.dat` at each use (`KP_DAT`). The tests change DAT tables during a game, and the mission's rules replace columns, so a C copy would go stale;
-- `src/lua/kp_lua_bridge.c` holds the proxies of both bridges; the image world finds its userdata through the registry, so its hooks also run when a game method reaches them.
+- `kp_lua_bridge.c` holds the proxies of both bridges; the image world finds its userdata through the registry, so its hooks also run when a game method reaches them.
 
 **Checks:** the hybrid suites of N.1 now run with these modules in C: the initial states of the 64 missions, every scenario step, the order cases, and the Lua game line by line at every scenario step; again under ASan and UBSan.
 
@@ -224,7 +222,7 @@ walking the sprite and image tables; `test_draw_list` and the composition of the
 
 `tools/lua/export_replay.lua` writes a scenario's golden file as a replay (KPRP 1 text: the mission, the seed, the
 command and interface logs with the interface's game calls, a critter's death of its answers and a modeless menu's pause among them, the original's
-CRCs; `native/kp_core/tools/kp_runner.h`). `kp_replay ROOT REPLAY [STEP]`
+CRCs; `src/kp_core/tools/kp_runner.h`). `kp_replay ROOT REPLAY [STEP]`
 replays it on a native game and compares the dump CRCs at every recorded step, each step against its own run of the
 step-sorted CRCs (or prints the dump lines at STEP; turns take up to `KP_TURN_COMMANDS` commands, as the binding's;
 a category of the original that the dump no longer prints counts as a difference, and a replay without steps or CRCs

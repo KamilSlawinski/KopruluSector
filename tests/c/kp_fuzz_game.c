@@ -38,8 +38,8 @@
 #include "kp_runner.h"
 #include "kp_session.h"
 #include "kp_snet.h"
-#include "../../native/kp_core/src/core/kp_mission.h"
-#include "../../native/kp_core/src/core/kp_start.h"
+#include "../../src/kp_core/game/kp_mission.h"
+#include "../../src/kp_core/game/kp_start.h"
 
 #define ROOT "."
 #define SEAT_MAP "scenarios/build_terran"

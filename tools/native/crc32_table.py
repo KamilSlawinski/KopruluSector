@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Writes native/kp_core/src/core/kp_crc32_table.h, the slicing-by-8 tables of kp_kpf.c's CRC-32 (IEEE, reflected
-0xedb88320): table k gives the CRC of a byte followed by k zero bytes; and native/kp_app/kp_ogg_crc_table.h, the table
+"""Writes src/kp_core/game/kp_crc32_table.h, the slicing-by-8 tables of kp_kpf.c's CRC-32 (IEEE, reflected
+0xedb88320): table k gives the CRC of a byte followed by k zero bytes; and src/kp_app/kp_ogg_crc_table.h, the table
 of kp_webm.c's Ogg CRC (0x04c11db7, most significant bit first, not reflected). Constant tables need no lazy
 initialization, so games on several threads share them safely. --check fails when a header is out of date."""
 from __future__ import annotations
@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-HEADER = ROOT / "native/kp_core/src/core/kp_crc32_table.h"
-OGG_HEADER = ROOT / "native/kp_app/kp_ogg_crc_table.h"
+HEADER = ROOT / "src/kp_core/game/kp_crc32_table.h"
+OGG_HEADER = ROOT / "src/kp_app/kp_ogg_crc_table.h"
 POLYNOMIAL = 0xEDB88320
 OGG_POLYNOMIAL = 0x04C11DB7
 TABLES = 8

@@ -1,6 +1,6 @@
 # Script files (`.kps`)
 
-A script drives the product from a text file: `koprulu --script FILE --script-out DIR` ([ADR 0017](../adr/0017-scripted-runs.md), stages in [docs/phase-script.md](../phase-script.md)). The parse and the run are `native/kp_app/kp_script.c`. The host resolves the names a script uses and runs its inputs and observations: the product's host is `native/kp_app/sdl/kp_app_script.c` with the flow's names in `native/kp_app/kp_script_flow.c` (stage SC3, [what it has](#the-products-names)), the tests' host records (`tests/c/test_script.c`).
+A script drives the product from a text file: `koprulu --script FILE --script-out DIR` ([ADR 0017](../adr/0017-scripted-runs.md), stages in [docs/phase-script.md](../phase-script.md)). The parse and the run are `src/kp_app/kp_script.c`. The host resolves the names a script uses and runs its inputs and observations: the product's host is `src/kp_app/sdl/kp_app_script.c` with the flow's names in `src/kp_app/kp_script_flow.c` (stage SC3, [what it has](#the-products-names)), the tests' host records (`tests/c/test_script.c`).
 
 ```
 koprulu --script tests/scripts/smoke_pass.kps --script-out build/script/smoke_pass --headless --window 1280x720

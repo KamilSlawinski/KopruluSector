@@ -120,7 +120,7 @@ What is only on one side, none of it a manifest name:
 
 ## What Koprulu does with it
 
-- **Detection** (`kp_res_detect`, [kp_res.c](../../native/kp_app/kp_res.c)): a `.build.info` used to make a folder
+- **Detection** (`kp_res_detect`, [kp_res.c](../../src/kp_app/kp_res.c)): a `.build.info` used to make a folder
   Remastered's before anything else, and 1.18.8's has one. Now a `.build.info` with a `Data` folder (the CASC store), or
   with none of the profile's archives, is CASC; a folder that has the profile's executable or its first archive is MPQ.
   Remastered's folder is read as before (it always has `Data`).

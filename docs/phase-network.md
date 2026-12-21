@@ -20,7 +20,7 @@ Phase M ([phase-multiplayer.md](phase-multiplayer.md)) left several seats of one
 The remake keeps the original's split: `StarCraft.exe` → `storm.dll` (SNet) → a `.snp` provider → sockets.
 
 1. `kp_core`: the simulation and its network branches; new, the sync command `0x37`'s inputs byte for byte (`ComputeSyncValue` `0x47a360`, the sprite visibility checksum `0x417540`–`0x417610`, taken inside the step after the first frame past a turn boundary) and the network players' state (`0x673818`; the drop flags `0x529042` stay with the game's network code, `KpNetGame`).
-2. `kp_core/src/ui`: the screens of [P17](research/atlas/p17.md)–[P20](research/atlas/p20.md), [P24](research/atlas/p24.md) and [P27](research/atlas/p27.md), reading the network's state through host hooks.
+2. `kp_core/ui`: the screens of [P17](research/atlas/p17.md)–[P20](research/atlas/p20.md), [P24](research/atlas/p24.md) and [P27](research/atlas/p27.md), reading the network's state through host hooks.
 3. `kp_app`: the game's network code of P24–P27 (turn manager, `0x05`/`0x37`, the lobby protocol, map transfer, chat, leaves).
 4. `kp_app` (network): `kp_snet` (Storm's SNet, the API the executable calls) over the UDP provider `kp_snp_udp`, both pure state machines (datagrams and time in, datagrams and events out), over a transport: the system's sockets (`kp_net_sock`) or, in the tests, an in-process LAN (`kp_net_lan`; [N2](#n2-kp_snet-and-the-udp-provider-done-2026-11-17)). The game's network code runs them; on the natives Storm's pump runs on a thread of its own, as Storm's pump thread does, and a join does not block the main loop ([2026-11-27](#the-pump-thread-and-a-join-without-a-wait-2026-11-27)).
 5. `tools/relay`: `koprulu-relay`, not built (the decisions of 2026-11-21).
@@ -88,7 +88,7 @@ The [full-game emulator](research/full-game-emulation.md#network-games-phase-n-s
 
 Storm's network layer and `standard.snp`'s UDP provider, ported from the atlas's S02 and U01 entries as pure state machines, with their transports.
 
-- **The layers** (`native/kp_app`, in `kp_app_core`):
+- **The layers** (`src/kp_app`, in `kp_app_core`):
   - `kp_net.{h,c}`: what they share. A provider address as Storm keeps it (Winsock's `sockaddr_in`, a player record's `+0x108`), Storm's checksum (`FletcherSum` `0x15021c50`, `ComputePacketChecksum` `0x15021ca0`), and `KpNetIo`, a provider's I/O (a send from one of its sockets, the millisecond clock).
   - `kp_snp_udp.{h,c}`: the provider `'UDPN'`. Socket A (port 6111) carries the game list: advertisements, list requests, stops, the list's ten-second expiry and the 400 ms between requests. Socket B (port 6112) carries Storm's datagrams. The functions are the slots of `SnpBind`'s table.
   - `kp_snet.{h,c}`: SNet over the provider. It has the exports StarCraft calls, with their arguments, results and Storm's error codes, and the pump thread's pass `kp_snet_pump`: it files what the provider received and sends acknowledgements, resends, turn requests and pings, and returns its next wait. `kp_snet_join_game` pumps the provider itself, as `SNetJoinGame`'s `PumpUntilControl` does, and waits through the host's sleep; since 2026-11-27 it is `kp_snet_join_begin`, then `kp_snet_join_poll` every 10 ms, the passes a driver that must not block makes itself ([below](#the-pump-thread-and-a-join-without-a-wait-2026-11-27)). Events go to the host's handler from the calls Storm dispatches them in.
@@ -160,7 +160,7 @@ Storm's network layer and `standard.snp`'s UDP provider, ported from the atlas's
 
 `StarCraft.exe`'s side of the multiplayer lobby and the screens before the game, ported from the atlas's P13–P14, P17–P21 and P24–P27 entries. Every byte the lobby sends is the original's, so a Koprulu seat hosts and joins the lobbies of Koprulu and of 1.17. The sub-stages: N3.0–N3.1 the lobby's protocol, N3.2 the map transfer, N3.3 the screens and the product, N3.4 the network saves, N3.5 the mixed lobby, the fuzz targets and the full CI.
 
-- **The game's network code** (`native/kp_app`, pure state machines with no thread and no wait):
+- **The game's network code** (`src/kp_app`, pure state machines with no thread and no wait):
   - `kp_netgame.{h,c}` (`KpNetGame`): the lobby over a table of SNet calls (`KpNetCalls`: `kp_snet`'s, or a recording's) and the screens' hooks.
     - Creating and joining: the stat string (`BuildGameStatString` `0x46f470`, `ParseGameStatString` `0x46f6f0`, the checks of `0x46f8b0`) and the handshake after a join (event 1 with the template, `'K'`, `'J'`, `'P'`, `0x40`, `0x3e`).
     - The lobby state `0x672600` and its turn stream of lobby messages `0x3c`–`0x48` and `0x5b` (`ExecuteLobbyCommands` `0x476650`, `FlushLobbyMessages` `0x470460`), and the chat room's direct messages `'I'`–`'P'`: chat, whispers and the slash commands, slots, races, forces, swaps, computers, kick and ban.
@@ -170,7 +170,7 @@ Storm's network layer and `standard.snp`'s UDP provider, ported from the atlas's
   - `kp_netui.{h,c}`: the screens' `KpUiNet` hooks answered by `KpNetGame`, and `KpNetGame`'s hooks forwarded to the chat room; UTF-8 on the screens' side, the original's bytes on the network's. What the screens need from the files (`KpNetUiHooks`: Create Game's map, save and replay entries, this seat's copy of a saved game, the chat room's preview world) comes straight from whoever has them: the flow fills them once (`KpNetPlayConfig.netui`) and `kp_netplay` hands them over as they are (2026-11-29: until then `kp_netplay` forwarded each through a copy of its own, a fourth layer between the screens and the flow's files).
   - `kp_netplay.{h,c}`: the product's network. The connection screen lists "Local Area Network (UDP/IP)"; once chosen, `kp_snet` runs over `kp_snp_udp` on the system's sockets, and the flow pumps the sockets and Storm's timers each frame. `koprulu --lan-port PORT` moves socket A (B is the next port; a value outside 0..65535 is logged and 6111 kept), `--lan-map BASE:HOSTS:SELF` puts several of Koprulu's games on one machine (`kp_net_sock`'s map; a malformed one is logged and ignored). The web has no provider (the decisions of 2026-11-21).
   - The flow's transfer files (`kp_flow_transfer_io`): `FindLocalCopy` `0x441080` searches the user's maps folder, then the install's, as `FindFileByName` `0x499450` does (a folder's files in the file system's order, NTFS's, then its non-hidden subfolders; the name without case, the size and CRC-32 checked, `FileMatchesTransfer` `0x440fb0`), and `SaveDownloadedFile` `0x4418c0` writes `<user>maps/download/`.
-- **The screens** (`kp_core/src/ui`):
+- **The screens** (`kp_core/ui`):
   - gluConn: the providers in Storm's order, the requirements text gluAll gives `'UDPN'`, a provider's failure as network.tbl `0x53`;
   - gluJoin: the games of `SNetEnumGamesEx`, their details and the password;
   - gluCreat in multiplayer: the maps, the speed and the types, the game created by `CreateMultiplayerGame` `0x475040`;
@@ -210,7 +210,7 @@ Storm's network layer and `standard.snp`'s UDP provider, ported from the atlas's
 
 `StarCraft.exe`'s side of the network game after the start, ported from the atlas's P24–P27 (the turn manager, the sync ring, the leaves, timeout.bin), P05 and P09 (the sync command's inputs), P14 and P20 (the in-game dialogs) entries. A Koprulu seat plays the game with Koprulu and with 1.17: its turns, sync commands, leaves and drops are the original's byte for byte.
 
-- **The sync command `0x37`** (`kp_core/src/core/kp_sync.{h,c}`, `KpSync`): the ring of 16 records (`0x673f28`) a seat fills at its turn boundaries and the 7 bytes it sends after each of its turns. A record holds:
+- **The sync command `0x37`** (`kp_core/game/kp_sync.{h,c}`, `KpSync`): the ring of 16 records (`0x673f28`) a seat fills at its turn boundaries and the 7 bytes it sends after each of its turns. A record holds:
   - by the schedule {1, 2}, a hash of the units (`HashUnitState` `0x427520`) or of the resources with the random sequence and the frame, mixed each time with one row of the tile flags and the seat's vision (`ComputeSyncValue` `0x47a360`);
   - the minimap's statistics (`DrawMinimapUnits` `0x46d510`);
   - the sprites' visibility parities per row and the seat's checksum byte of the 14 rows from its view's top (`ComputeSpriteVisibilityChecksum` `0x417540`).
@@ -232,7 +232,7 @@ Storm's network layer and `standard.snp`'s UDP provider, ported from the atlas's
   - The session (`kp_session_net_begin`, `kp_session_step`): the first turn is polled until it runs, then a turn runs every frames per turn, the frames between run without one, and none run while the turns are overdue. The turn, the sync ring and the frame are one guarded step. Local commands go into the outgoing turn (`QueueTurnCommand` `0x476c80`, `kp_netgame_command`).
   - Chat (`ReceiveMessages` `0x476b80`, `HandleChatMessage` `0x475b40`, `SendInGameChat` `0x473be0`): the lines come beside the turns (`SNetSendMessage`) and each is recorded as the chat command `0x5c`. A whisper is the in-game message of type 1; the slash commands are the lobby's.
   - The results (`ComputeGameResults` `0x477270`, without Battle.net): each Storm ID's win, loss, draw or disconnect, then the drops and the last human standing's win. The end: `EndGame` `0x443db0`'s `LeaveStormGame` `0x477e50` with `0x40000001`.
-- **The screens in the game** (`kp_core/src/ui`):
+- **The screens in the game** (`kp_core/ui`):
   - the network game menu (`InitNetworkGameMenu` `0x47b4c0`, `GameMenuHandler` `0x47b5d0`):
     - Load is hidden;
     - Save shows only for the lowest active Storm ID outside a tournament or a replay, disabled during the save's cooldown;

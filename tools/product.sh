@@ -239,7 +239,7 @@ stage_web_fetched() {
 }
 
 # The web page's icons: favicon.ico, the PNG favicons and the touch icon beside it, and their links, which the build
-# writes into the shell page (native/kp_app/web/shell.html, KP_WEB_ICONS: Emscripten's HTML minifier would drop a marker
+# writes into the shell page (src/kp_app/web/shell.html, KP_WEB_ICONS: Emscripten's HTML minifier would drop a marker
 # to replace afterwards). Without the icons there are no links.
 web_icon_links() {
   [ -n "$ICON" ] || return 0

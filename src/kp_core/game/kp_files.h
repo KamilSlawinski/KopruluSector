@@ -1,7 +1,7 @@
 /*
  * The original files a data set is built from (ADR 0018, stage D3): the reader the host gives the core, by MPQ path
  * ("arr\\units.dat", any case, '\\' or '/'), and the profile the files are of. The app reads them through kp_res
- * (native/kp_app/kp_res.h: an install or a repack, each file checked against the profile's input manifest); the core
+ * (src/kp_app/kp_res.h: an install or a repack, each file checked against the profile's input manifest); the core
  * never sees an archive. Each structure's *_from_files builds what its *_load reads from the converter's container.
  */
 #ifndef KP_FILES_H

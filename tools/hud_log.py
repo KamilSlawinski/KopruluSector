@@ -3,7 +3,7 @@
 The emulator's input log (input.jsonl, tools/research/sc_emulator/uilog.py) says where the original ran its interface:
 each UI timer pass, UpdateStatusUi 0x4a7ee0 ("hud"), PresentFrame 0x4c5360 ("present"), the local selections as the
 interface set them ("sel") and the talking portraits of the unit responses ("talk"). kp_oracle hud_check and
-input_check (native/kp_core/tools/kp_oracle_cli_ui.c) replay them over the game as a list of entries, each
+input_check (src/kp_core/tools/kp_oracle_cli_ui.c) replay them over the game as a list of entries, each
 {frame, kind, ...}:
   {f, 1, tick}                                    a timer pass at tick
   {f, 2, tick}                                    a present at tick
@@ -134,7 +134,7 @@ def parse_file(path: Path) -> dict:
 
 
 def to_text(hud: dict) -> str:
-    """The entries as lines for kp_hud_log_parse (native/kp_core/tools/kp_oracle_ui.c): "create T", "tick BIN T" per
+    """The entries as lines for kp_hud_log_parse (src/kp_core/tools/kp_oracle_ui.c): "create T", "tick BIN T" per
     console dialog, then one entry per line."""
     lines = [f"create {hud['create']}"] + ([f"cheats {hud['cheats']}"] if "cheats" in hud else [])
     lines += [f"tick {b} {t}" for b, t in hud["create_ticks"].items()]

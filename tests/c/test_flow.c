@@ -1,5 +1,5 @@
 /*
- * The product's flow (native/kp_app/kp_flow.c) over a host that records what it is asked and a clock the tests move,
+ * The product's flow (src/kp_app/kp_flow.c) over a host that records what it is asked and a clock the tests move,
  * on the original data (kp_t_data: a repack or an install): the glue's games from their ready rooms to the console, the game's ends (the result, the
  * in-game menus' exits) and the campaign's next game, the cinematics between them, the saves, the video options and
  * the view. The world, the sound and the drawing are the host's (sdl/kp_app_flow.c in the product).

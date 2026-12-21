@@ -2,7 +2,7 @@
  * the original's timer passes of an emulator run, the text engine against the original's probes, the panels and the
  * console over a replayed game against the original's captures, the keys, the selection commands, the result dialogs,
  * the game menus and the console's work over native games. The console's host and the presentation's canvas and layout
- * are tested in test_hud.c, over the interface's C host (native/kp_app/kp_hud.h) and kp_present's canvas and layout. */
+ * are tested in test_hud.c, over the interface's C host (src/kp_app/kp_hud.h) and kp_present's canvas and layout. */
 #include <ctype.h>
 
 #include "kp_test_app.h"
@@ -12,7 +12,7 @@
 #include "kp_start.h"
 #include "kp_text.h"
 
-#include "../../native/kp_core/src/ui/kp_ui_text.h"
+#include "../../src/kp_core/ui/kp_ui_text.h"
 
 #define TERRAN01 "missions/terran/terran01"
 

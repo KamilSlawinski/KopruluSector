@@ -13,7 +13,7 @@ and the missions whose whole state is equal in index.json; tests/c/test_initial_
 checks Koprulu against those without the private dumps.
 
 --step selects the object steps compared (1 = the start; "3", "1-61" or "all" dumps):
-Koprulu runs the same steps (kp_oracle's runner, native/kp_core/tools/kp_runner.c) and each step is compared;
+Koprulu runs the same steps (kp_oracle's runner, src/kp_core/tools/kp_runner.c) and each step is compared;
 a mission reports its first differing step. From step 3 on, the original has drawn a frame,
 which refreshes the image bounds (+0x1c/+0x1e) of the rows in view (0x445de0); those
 camera-dependent fields are left out there (Koprulu's presentation refreshes them itself).
@@ -395,7 +395,7 @@ def write_golden(name: str, mission: str, seed: int, expansion: int, crcs: dict[
 
 
 def fingerprint(crcs: dict[str, int], later: bool = False) -> int:
-    """The continuation fingerprint of a state (kp_state_fingerprint, native/kp_core/tools/kp_oracle.c): the CRC-32 of
+    """The continuation fingerprint of a state (kp_state_fingerprint, src/kp_core/tools/kp_oracle.c): the CRC-32 of
     its category CRCs as lines "<category> <crc>\\n" in category order, of FINGERPRINT_CATEGORIES only; `later`: of the
     other categories (kp_state_fingerprint_later)."""
     return zlib.crc32("".join(f"{c} {crcs[c]}\n" for c in sorted(crcs)

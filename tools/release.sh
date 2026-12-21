@@ -42,8 +42,8 @@ die() { echo "release: $*" >&2; exit 1; }
 PLATFORM="${1:-}"
 case "$PLATFORM" in macos | windows | linux | web | android | ios) ;; *) echo "usage: tools/release.sh macos|windows|linux|web|android|ios [VERSION]" >&2; exit 2 ;; esac
 VERSION="${2:-}"
-MACOS_MIN="${KOPRULU_MACOS_MIN:-$(sed -n 's/^#define METAL_MACOS "\(.*\)"$/\1/p' native/kp_gfx/tools/kp_gfx_gpu_gen.c)}"
-[ -n "$MACOS_MIN" ] || die "no oldest macOS: KOPRULU_MACOS_MIN, or METAL_MACOS in native/kp_gfx/tools/kp_gfx_gpu_gen.c"
+MACOS_MIN="${KOPRULU_MACOS_MIN:-$(sed -n 's/^#define METAL_MACOS "\(.*\)"$/\1/p' src/kp_gfx/tools/kp_gfx_gpu_gen.c)}"
+[ -n "$MACOS_MIN" ] || die "no oldest macOS: KOPRULU_MACOS_MIN, or METAL_MACOS in src/kp_gfx/tools/kp_gfx_gpu_gen.c"
 GLIBC_MAX="${KOPRULU_GLIBC_MAX:-2.39}"
 WERROR="${KOPRULU_WERROR:-OFF}"
 IN_CONTAINER="${KOPRULU_IN_RELEASE_CONTAINER:-}"

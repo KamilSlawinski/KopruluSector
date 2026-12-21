@@ -2,7 +2,7 @@
 
 Contracts: docs/research/native-region-generation.md (megatile flags) and
 docs/research/native-terrain-import.md (import). The same rules run in C
-(native/kp_present/kp_tileset.c kp_terrain_import, and the game's own import in kp_core); this implementation is
+(src/kp_present/kp_tileset.c kp_terrain_import, and the game's own import in kp_core); this implementation is
 checked against the native output
 hashes of all eight tilesets and all 68 campaign CHKs.
 """

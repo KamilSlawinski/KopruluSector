@@ -21,8 +21,8 @@
 #include "kp_session.h"
 #include "kp_turns.h"
 #include "kp_watch.h"
-#include "../../native/kp_core/src/core/kp_chk.h"
-#include "../../native/kp_core/src/core/kp_mission.h"
+#include "../../src/kp_core/game/kp_chk.h"
+#include "../../src/kp_core/game/kp_mission.h"
 
 #define ROOT "."
 #define PROFILE "bw-1.17.0.1"

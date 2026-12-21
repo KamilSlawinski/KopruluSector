@@ -79,7 +79,7 @@ function(kp_target name)
 	endif()
 endfunction()
 
-set(KP_CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/native/kp_core)
+set(KP_CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/kp_core)
 set(KP_TOOLS_DIR ${KP_CORE_DIR}/tools)
 set(KP_TESTS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests/c)
 
@@ -136,30 +136,30 @@ if(EMSCRIPTEN AND KP_TOOLS)
 	add_link_options(${KP_NODE_LINK})
 endif()
 
-# --- kp_sim: the simulation (src/core) and the tables of defs/ in C (src/defs: tools/defs_c.py, ADR 0018) ---
-# It does not see src/ui: an include of the interface from the simulation fails to compile (ADR 0023).
-file(GLOB KP_SIM_SOURCES CONFIGURE_DEPENDS ${KP_CORE_DIR}/src/core/*.c ${KP_CORE_DIR}/src/defs/*.c)
+# --- kp_sim: the simulation (kp_core/game) and the tables of defs/ in C (kp_core/defs: tools/defs_c.py, ADR 0018) ---
+# It does not see kp_core/ui: an include of the interface from the simulation fails to compile (ADR 0023).
+file(GLOB KP_SIM_SOURCES CONFIGURE_DEPENDS ${KP_CORE_DIR}/game/*.c ${KP_CORE_DIR}/defs/*.c)
 add_library(kp_sim STATIC ${KP_SIM_SOURCES})
 kp_target(kp_sim CXX)
 # The simulation's two float sites (kp_strength.c, kp_formation.c; tools/boundaries.sh keeps <math.h> to them) stay
 # correctly rounded on every compiler: no fused multiply-add where a target has one (clang contracts a * b + c by
 # default, and arm64 has the instruction). MSVC contracts only under /fp:contract.
 target_compile_options(kp_sim PRIVATE $<$<NOT:$<C_COMPILER_ID:MSVC>>:-ffp-contract=off>)
-target_include_directories(kp_sim PUBLIC ${KP_CORE_DIR}/src/core ${KP_CORE_DIR}/src/defs)
+target_include_directories(kp_sim PUBLIC ${KP_CORE_DIR}/game ${KP_CORE_DIR}/defs)
 if(NOT WIN32)
 	target_link_libraries(kp_sim PUBLIC m)
 endif()
 
-# --- kp_ui: the interface rules over the simulation (src/ui: the dialogs, the console, the menus, the portraits'
+# --- kp_ui: the interface rules over the simulation (kp_core/ui: the dialogs, the console, the menus, the portraits'
 # movies, the fog's view) ---
-file(GLOB KP_UI_SOURCES CONFIGURE_DEPENDS ${KP_CORE_DIR}/src/ui/*.c)
+file(GLOB KP_UI_SOURCES CONFIGURE_DEPENDS ${KP_CORE_DIR}/ui/*.c)
 add_library(kp_ui STATIC ${KP_UI_SOURCES})
 kp_target(kp_ui CXX)
-target_include_directories(kp_ui PUBLIC ${KP_CORE_DIR}/src/ui)
+target_include_directories(kp_ui PUBLIC ${KP_CORE_DIR}/ui)
 target_link_libraries(kp_ui PUBLIC kp_sim)
 
 # --- kp_present: the presentation in plain C (no SDL, no GL; plan phase S, stage S2) ---
-set(KP_PRESENT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/native/kp_present)
+set(KP_PRESENT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/kp_present)
 # stb_truetype (third_party/README.md) for the vector text: its own library, without the project's warnings
 add_library(kp_stb STATIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb/kp_stb_truetype.c)
 target_include_directories(kp_stb PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
@@ -181,11 +181,11 @@ if(KP_ENCODERS)
 	include(${CMAKE_CURRENT_SOURCE_DIR}/third_party/vorbis/kp_vorbis.cmake)
 endif()
 # The readers of the original data (ADR 0018): StormLib, CascLib, zlib, bzip2 (tools/toolchain/fetch.sh data), and
-# kp_casc_c, CascLib for C (native/kp_app/kp_casc.cpp)
+# kp_casc_c, CascLib for C (src/kp_app/kp_casc.cpp)
 include(${CMAKE_CURRENT_SOURCE_DIR}/third_party/data/kp_data.cmake)
-add_library(kp_casc_c STATIC ${CMAKE_CURRENT_SOURCE_DIR}/native/kp_app/kp_casc.cpp)
+add_library(kp_casc_c STATIC ${CMAKE_CURRENT_SOURCE_DIR}/src/kp_app/kp_casc.cpp)
 kp_target(kp_casc_c)
-target_include_directories(kp_casc_c PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/native/kp_app)
+target_include_directories(kp_casc_c PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/kp_app)
 target_link_libraries(kp_casc_c PRIVATE kp_casc)
 file(GLOB KP_PRESENT_SOURCES CONFIGURE_DEPENDS ${KP_PRESENT_DIR}/*.c)
 add_library(kp_present STATIC ${KP_PRESENT_SOURCES})
@@ -196,7 +196,7 @@ target_link_libraries(kp_present PUBLIC kp_ui PRIVATE kp_stb)
 # --- kp_gfx_passes: kp_gfx's passes and shaders over its narrow backend (kp_gfx_internal.h; no SDL, no GL), and the
 # SDL_GPU backend's shaders generated from them (kp_gfx_gpu_gen, ADR 0028): kp_gfx implements the backend over GL and
 # SDL_GPU, the C suites record it ---
-set(KP_GFX_DIR ${CMAKE_CURRENT_SOURCE_DIR}/native/kp_gfx)
+set(KP_GFX_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/kp_gfx)
 add_library(kp_gfx_passes STATIC ${KP_GFX_DIR}/kp_gfx_passes.c ${KP_GFX_DIR}/kp_gfx_shaders.c
 	${KP_GFX_DIR}/kp_gfx_gpu_glsl.c ${KP_GFX_DIR}/kp_gfx_gpu_shaders.c)
 kp_target(kp_gfx_passes)
@@ -207,7 +207,7 @@ if(EMSCRIPTEN OR ANDROID OR IOS) # GL alone draws there (ADR 0028): the generate
 endif()
 
 # --- the product's headless part (S2), three libraries in layers since 2026-11-27, each over the ones before it; a
-# source of native/kp_app belongs to one of them, and tools/boundaries.sh checks that none includes a later layer's
+# source of src/kp_app belongs to one of them, and tools/boundaries.sh checks that none includes a later layer's
 # header ---
 #   kp_app_data: the original data (MPQ, CASC, SCR and the repack: kp_res, ADR 0018), the catalog and the languages, the
 #     cinematics' files, the replay file and the command record (kp_convert needs no more)
@@ -215,7 +215,7 @@ endif()
 #     multiplayer screens' network, the viewers, the map transfer; ADR 0026, 0027)
 #   kp_app_flow: the product's flow (the session, the console, the seats and the turn hub, the scripts, the screens and
 #     the games, the flow's files)
-set(KP_APP_DIR ${CMAKE_CURRENT_SOURCE_DIR}/native/kp_app)
+set(KP_APP_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/kp_app)
 set(KP_APP_DATA_MODULES cine data hd_scr hd_ui_scr install locale map_class mpq record rep res res_scr scr webm)
 set(KP_APP_NET_MODULES net net_lan net_sock net_thread netgame netplay netsave netui snet snp_udp transfer watch)
 set(KP_APP_FLOW_MODULES flow flow_files hub hud map_preview script script_flow seats session touch turns)
@@ -228,7 +228,7 @@ foreach(layer DATA NET FLOW)
 	endforeach()
 endforeach()
 if(KP_APP_SOURCES)
-	message(FATAL_ERROR "native/kp_app: in no layer's list (KP_APP_DATA_MODULES, KP_APP_NET_MODULES, KP_APP_FLOW_MODULES): ${KP_APP_SOURCES}")
+	message(FATAL_ERROR "src/kp_app: in no layer's list (KP_APP_DATA_MODULES, KP_APP_NET_MODULES, KP_APP_FLOW_MODULES): ${KP_APP_SOURCES}")
 endif()
 add_library(kp_app_data STATIC ${KP_APP_DATA_SOURCES})
 add_library(kp_app_net STATIC ${KP_APP_NET_SOURCES})
@@ -261,7 +261,7 @@ endif()
 # --- kp_convert: the repack and the rest of the converted data, in C on every desktop (ADR 0019); with KP_ENCODERS,
 # which a desktop's product build turns on as well (tools/product.sh) ---
 if(KP_ENCODERS)
-	set(KP_CONVERT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/native/kp_convert)
+	set(KP_CONVERT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/kp_convert)
 	file(GLOB KP_CONVERT_SOURCES CONFIGURE_DEPENDS ${KP_CONVERT_DIR}/*.c)
 	list(REMOVE_ITEM KP_CONVERT_SOURCES ${KP_CONVERT_DIR}/kp_convert.c)
 	add_library(kp_convert_lib STATIC ${KP_CONVERT_SOURCES})
@@ -300,7 +300,7 @@ endif()
 
 if(KP_TOOLS)
 # --- the oracle library: replays, goldens, the native games of the oracles, the campaign chains, the interface's
-# replays (native/kp_core/tools/kp_runner.h, kp_oracle.h) ---
+# replays (src/kp_core/tools/kp_runner.h, kp_oracle.h) ---
 set(KP_ORACLE_SOURCES
 	${KP_TOOLS_DIR}/kp_runner.c
 	${KP_TOOLS_DIR}/kp_oracle.c
@@ -373,8 +373,8 @@ endif()
 # parts run side by side and a source's change checks its part again (one run over all of them took 11 s on one core,
 # redone on any change) ---
 if(KP_CXX_CHECK AND KP_TOOLS)
-	file(GLOB KP_CXX_HEADERS CONFIGURE_DEPENDS ${KP_CORE_DIR}/src/core/*.h ${KP_CORE_DIR}/src/ui/*.h ${KP_CORE_DIR}/src/defs/*.h ${KP_PRESENT_DIR}/*.h ${KP_APP_DIR}/*.h ${KP_TOOLS_DIR}/*.h
-		${KP_TESTS_DIR}/*.h ${KP_GFX_DIR}/kp_gfx.h ${KP_GFX_DIR}/kp_gfx_internal.h ${CMAKE_CURRENT_SOURCE_DIR}/native/kp_convert/*.h)
+	file(GLOB KP_CXX_HEADERS CONFIGURE_DEPENDS ${KP_CORE_DIR}/game/*.h ${KP_CORE_DIR}/ui/*.h ${KP_CORE_DIR}/defs/*.h ${KP_PRESENT_DIR}/*.h ${KP_APP_DIR}/*.h ${KP_TOOLS_DIR}/*.h
+		${KP_TESTS_DIR}/*.h ${KP_GFX_DIR}/kp_gfx.h ${KP_GFX_DIR}/kp_gfx_internal.h ${CMAKE_CURRENT_SOURCE_DIR}/src/kp_convert/*.h)
 	set(KP_CXX_PART 16)
 	set(KP_CXX_HOST_DEFS "")
 	if(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -398,7 +398,7 @@ if(KP_CXX_CHECK AND KP_TOOLS)
 			set(stamp ${CMAKE_BINARY_DIR}/kp_cxx_check/${target}-${part}.stamp)
 			add_custom_command(OUTPUT ${stamp}
 				COMMAND ${CMAKE_CXX_COMPILER} -std=c++11 -fsyntax-only -x c++ ${KP_WARNINGS} -DKP_CPP_CHECK ${KP_CXX_HOST_DEFS}
-					-I${KP_CORE_DIR}/src/core -I${KP_CORE_DIR}/src/ui -I${KP_CORE_DIR}/src/defs -I${KP_PRESENT_DIR} -I${KP_APP_DIR} -I${KP_TOOLS_DIR} -I${KP_TESTS_DIR} -I${KP_GFX_DIR}
+					-I${KP_CORE_DIR}/game -I${KP_CORE_DIR}/ui -I${KP_CORE_DIR}/defs -I${KP_PRESENT_DIR} -I${KP_APP_DIR} -I${KP_TOOLS_DIR} -I${KP_TESTS_DIR} -I${KP_GFX_DIR}
 					-I${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb -isystem ${KP_STORM_DIR}/src -isystem ${KP_ZLIB_DIR} -isystem ${KP_VPX_DIR} -isystem ${KP_NESTEGG_DIR}/include ${KP_CXX_ASTC_INCLUDE} ${KP_CXX_ENCODERS_INCLUDE} ${part_sources}
 				COMMAND ${CMAKE_COMMAND} -E touch ${stamp}
 				DEPENDS ${part_sources} ${KP_CXX_HEADERS}
@@ -540,13 +540,13 @@ if(KP_APP)
 	endif()
 endif()
 
-# Windows: every executable's manifest sets the UTF-8 code page (native/windows/utf8.manifest; Windows 10 1903 and
+# Windows: every executable's manifest sets the UTF-8 code page (src/windows/utf8.manifest; Windows 10 1903 and
 # later), so the C library's paths and the A functions take the UTF-8 names the core, SDL and the profile keep: a
 # replay, a save or a map named outside ASCII, a profile folder under a user name outside it. MSVC's linker writes a
 # manifest of its own, which CMake merges a .manifest source into (mt); mingw links none, so there it is a resource
 # (RT_MANIFEST) whose script is written only when its text changes (a configure relinks nothing).
 if(WIN32)
-	set(KP_WINDOWS_MANIFEST ${CMAKE_CURRENT_SOURCE_DIR}/native/windows/utf8.manifest)
+	set(KP_WINDOWS_MANIFEST ${CMAKE_CURRENT_SOURCE_DIR}/src/windows/utf8.manifest)
 	if(MSVC)
 		set(KP_WINDOWS_MANIFEST_SOURCE ${KP_WINDOWS_MANIFEST})
 	else()

@@ -1,5 +1,5 @@
 /*
- * kp_convert package (native/kp_convert/kp_package.c, kp_apk_sign.c; ADR 0031): the files a package of each platform
+ * kp_convert package (src/kp_convert/kp_package.c, kp_apk_sign.c; ADR 0031): the files a package of each platform
  * carries, the signing key and micro-ecc's deterministic signature, an APK's v2 signature made and checked (and broken by a changed
  * byte), the repack put into an APK, an IPA and a web zip as stored entries with the old entries where they were, and what the
  * command refuses. Built with KP_ENCODERS only (the host's tools, CMakeLists.txt); elsewhere its tests skip. The

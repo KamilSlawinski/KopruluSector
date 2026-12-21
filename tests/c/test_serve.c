@@ -1,5 +1,5 @@
 /*
- * kp_convert's web server (native/kp_convert/kp_serve.c; ADR 0030): what a URL names, a Range header, the Host check and
+ * kp_convert's web server (src/kp_convert/kp_serve.c; ADR 0030): what a URL names, a Range header, the Host check and
  * the groups' sizes file, then the sockets: a server on a free port answering a client in the same process with the
  * player's files, ranges, the made sizes file and the refusals. Built with KP_ENCODERS only (the host's tools,
  * CMakeLists.txt); elsewhere its tests skip.

@@ -26,7 +26,7 @@ two things: a way to be told where the data is, and a way to put the data into t
    folder's URI) in `repack-folder.txt` of the profile's folder, and opens a group through `ContentResolver.openFileDescriptor`. The descriptor goes to StormLib as the slice
    name `fd:N:0:SIZE` that APK assets already use (`kp_mpq_slice_name`), so nothing is copied into the app's private folder
    (the repack is about 1.4 GB) and the reader does not change. A provider that cannot seek (some cloud drives) fails with a
-   message; the text asks for a local folder. Code: `native/kp_app/sdl/kp_app_tree.c` (the second `repack_file` hook beside
+   message; the text asks for a local folder. Code: `src/kp_app/sdl/kp_app_tree.c` (the second `repack_file` hook beside
    the APK's, `kp_app_files.c`; the question and the wait, `kp_app_install.c`) and the SDLActivity patches of
    `tools/native/android_app.sh` (`kpTreePick`, `kpTreeResult`, `kpTreeUse`, `kpTreeOpen`; `TEMPLATE_EDITION` 7), called
    through the JNI bridge the player already has (`kp_app_android_call`).
@@ -71,7 +71,7 @@ two things: a way to be told where the data is, and a way to put the data into t
    before, then asks: a message (text of the Android one, for iOS), and `UIDocumentPickerViewController` on a folder opened in
    place. The security-scoped URL's scope stays open for the process's life, a bookmark in the profile's folder
    (`repack-folder.bookmark`) opens it at the next start, and the reader is the one of a computer's folder (StormLib by path;
-   `kp_data_dir` takes the folder itself, `generated/repack` or `repack` under it). Code: `native/kp_app/ios/kp_app_folder.m`
+   `kp_data_dir` takes the folder itself, `generated/repack` or `repack` under it). Code: `src/kp_app/ios/kp_app_folder.m`
    (Objective-C with ARC: `enable_language(OBJC)` for iOS only), the iOS branch of `kp_app_install.c`. Two pitfalls found on
    the Simulator: SDL's event pump turns the run loop for an instant only, too short for the picker to be drawn, so the wait
    is a run loop turning `NSDefaultRunLoopMode` (as SDL's own message box waits); and the display link calls `SDL_AppIterate`

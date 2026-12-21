@@ -492,7 +492,7 @@ char *kp_hd_ui_table_json(KpRes *r, const KpFiles *sd, size_t *size, KpError *er
 	int v, k, rc = 0;
 	kp_buf_init(&out);
 	kp_buf_printf(&out, "{\n \"comment\": \"StarCraft: Remastered's HD interface over profile %s's (ADR 0019, stage C6; "
-		"native/kp_app/kp_hd_ui_scr.h): per variant the HD files its layout takes (the pictures among them the SD ones "
+		"src/kp_app/kp_hd_ui_scr.h): per variant the HD files its layout takes (the pictures among them the SD ones "
 		"drawn again) and their content keys (CASC's MD5 of their bytes), the GRP frames off their usual place (the SD "
 		"path, the frame, x, y in HD pixels from the SD frame's top-left) and each console's centre piece's column "
 		"(logical: zerg, terran, protoss). Written by kp_convert hd-ui-table DIR.\",\n \"profile\": \"%s\",\n",

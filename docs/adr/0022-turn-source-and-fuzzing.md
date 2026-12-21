@@ -8,7 +8,7 @@ Each step of the session (`kp_session_step`) gathered its own commands. They cam
 
 ## Decision
 
-1. **One source of turns** (`native/kp_app/kp_turns.{h,c}`, `KpTurns` in `KpSession.turns`). The session asks it for each frame's commands (`kp_turns_frame`) and tells it when they ran (`kp_turns_done`).
+1. **One source of turns** (`src/kp_app/kp_turns.{h,c}`, `KpTurns` in `KpSession.turns`). The session asks it for each frame's commands (`kp_turns_frame`) and tells it when they ran (`kp_turns_done`).
 2. **Two kinds, an enum and a switch**, not a table of functions: there are two real sources, and concrete comes before generic.
    - `KP_TURNS_LOCAL`: the commands queued for the next step, each a whole buffer of the player it was queued for (`kp_execute_command` runs one command a buffer, as the interface queues them).
    - `KP_TURNS_REPLAY`: the record's commands of the frame, each buffer walked as `ExecuteTurnCommands` 0x475d30 walks it (`kp_record_split`) and played as the player whose record has its Storm ID; then the live commands the playback lets through.

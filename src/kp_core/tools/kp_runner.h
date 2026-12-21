@@ -31,9 +31,9 @@
 #define KP_RUNNER_H
 
 #include "kp_json.h"
-#include "../src/core/kp_game_data.h"
-#include "../src/core/kp_game.h"
-#include "../src/core/kp_host.h"
+#include "../game/kp_game_data.h"
+#include "../game/kp_game.h"
+#include "../game/kp_host.h"
 #include "kp_data.h"
 
 #ifdef __cplusplus

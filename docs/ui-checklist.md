@@ -72,7 +72,7 @@ Phase 9 ran it on the browser pane. Phase S ([phaseS.md](phaseS.md)) moved the p
   oracles replay whole missions' input (`input_check.py`, 69 campaign plays, 0 differences).
 - [x] The interface's own cursor replaces the system cursor (the browser's is hidden once it shows): the arrow, the
   drag, targeting and edge-scroll cursors with their animation, drawn over everything by the canvas pass
-  (now `native/kp_present/kp_canvas.c` and `kp_gfx`'s canvas pass). Since phase S every platform hides the system
+  (now `src/kp_present/kp_canvas.c` and `kp_gfx`'s canvas pass). Since phase S every platform hides the system
   cursor while the interface's is drawn (`SDL_HideCursor`).
 - [x] The drag box shows while the button is down, and a right click on the ground shows the command marker (the
   world's draw list left out its hidden sprite): `test_kp_ui.canvas_draws_the_drag_box_and_the_command_marker`. The

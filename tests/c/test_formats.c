@@ -10,7 +10,7 @@
 #include "kp_text.h"
 #include "kp_ui_data.h"
 #include "kp_wav.h"
-#include "../../native/kp_core/src/core/kp_terrain.h"
+#include "../../src/kp_core/game/kp_terrain.h"
 
 static void le16(uint8_t *p, uint32_t v)
 {

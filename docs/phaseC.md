@@ -66,7 +66,7 @@ The converter becomes `kp_convert`, in C, sharing its builders with the runtime.
 
 ## C1 as built (2026-11-11)
 
-**`kp_convert`** (`native/kp_convert/`, the `kp_convert` target; `kp_convert_lib` holds all but `main` for `test_convert`). One C tool on `kp_app_core`, built where `KP_ENCODERS` is on: by default with the host's tools, and alone with `-DKP_TOOLS=OFF -DKP_ENCODERS=ON` (macOS 4.7 MB, linking only the system's C and C++ libraries).
+**`kp_convert`** (`src/kp_convert/`, the `kp_convert` target; `kp_convert_lib` holds all but `main` for `test_convert`). One C tool on `kp_app_core`, built where `KP_ENCODERS` is on: by default with the host's tools, and alone with `-DKP_TOOLS=OFF -DKP_ENCODERS=ON` (macOS 4.7 MB, linking only the system's C and C++ libraries).
 
 | Command | What | Was |
 |---|---|---|
@@ -100,7 +100,7 @@ A command writes a file only when its bytes change, and says how many it wrote.
 - `tools/product.sh`: the repacks' hints name `kp_convert repack`;
 - README.
 
-**Removed:** `converter verify`, `extract`, `scr-extract`, `scenarios`, `terrain`, `icon` and `repack`; `converter/repack.py`, `converter/icon.py`, their tests, StormLib's writer in `converter/mpq/stormlib.py` and `reports/scr-import.json`; `native/kp_core/tools/kp_data_probe.c`.
+**Removed:** `converter verify`, `extract`, `scr-extract`, `scenarios`, `terrain`, `icon` and `repack`; `converter/repack.py`, `converter/icon.py`, their tests, StormLib's writer in `converter/mpq/stormlib.py` and `reports/scr-import.json`; `src/kp_core/tools/kp_data_probe.c`.
 
 **Decisions taken in C1:**
 - **`manifest` stays `converter scr-manifest` until C7.** It records what the Python conversion reads, so it goes with that conversion. It now also records the test scenarios' packs (`defs/campaign/packs-bw-1.17.0.1.json`, `scenarios`), compiled as `SPAK`. Its run dropped `rez\video.bin` from the input manifest: nothing has read it since our own Video Options dialog replaced it (2026-10-27).
@@ -161,7 +161,7 @@ Each is cached as `<sha256>-q3-s<serial>-speech.ogg`. From `/Applications/StarCr
 
 ## C3 as built (2026-11-12)
 
-**The language built from its own files** (`native/kp_app/kp_locale.c`). `kp_locale_build` makes a language's parts over the interface's base from `locales/<loc>/Assets/` in the install or the repack's language group (`KpData.raw`), by the rules `converter/emit/locale.py` had:
+**The language built from its own files** (`src/kp_app/kp_locale.c`). `kp_locale_build` makes a language's parts over the interface's base from `locales/<loc>/Assets/` in the install or the repack's language group (`KpData.raw`), by the rules `converter/emit/locale.py` had:
 - the six tables in UTF-8 with u32 offsets, from the language's XML (`kp_scr_xml_strings`): `stat_txt` by position over Remastered's own TBL's rows (`base_rows`, now in `defs/scr/texts-bw-1.17.0.1.json`), the others by the manifest's ids (the profile's `STBL`); a span's NUL mended by the base's row (`with_nuls`), the second escaping of the languages' XML undone;
 - the dialogs: each original dialog rebuilt from the profile's `SBIN` with the language's strings (`kp_res_scr_dialog`), its records the base's but for their texts and `layout`'s rectangles; our own dialogs' texts from `defs/l10n/koprulu-<loc>.json`;
 - the credits' and epilogues' `rez\*.txt`; the subtitles (`.srt` to `SUBS`, `kp_cine_subs_srt`).
@@ -201,11 +201,11 @@ Each is cached as `<sha256>-q3-s<serial>-speech.ogg`. From `/Applications/StarCr
 
 ## C4 as built (2026-11-12)
 
-**The movies in the repack** (`native/kp_convert/kp_repack.c`). Two groups by Remastered's names, apart with `--single` too: `koprulu-cinematics.mpq` (`sd/smk/<name>.webm`) and `koprulu-cinematics-hd2.mpq` (`hd2/smk/`). From Remastered both sets go in as they are, and the base's subtitles the install holds go in the core (`locales/enus/assets/smk/<name>.srt`; a language's are in its group since C3). From 1.17 each of the catalog's 28 Smacker movies, checked against `CINM`'s size and SHA-256, is transcoded into the SD set's name with the status `converted`. `--wav` keeps the sounds but still transcodes the movies: their names are the WebM's. The groups are stored uncompressed, and the core's listing (version 4) places each of their files: `in <group> <offset> <sha256> <size> <status> <name>` (`kp_mpq_stored_at`), so a group need not be open to know where a movie lies. [The format](formats/repack.md).
+**The movies in the repack** (`src/kp_convert/kp_repack.c`). Two groups by Remastered's names, apart with `--single` too: `koprulu-cinematics.mpq` (`sd/smk/<name>.webm`) and `koprulu-cinematics-hd2.mpq` (`hd2/smk/`). From Remastered both sets go in as they are, and the base's subtitles the install holds go in the core (`locales/enus/assets/smk/<name>.srt`; a language's are in its group since C3). From 1.17 each of the catalog's 28 Smacker movies, checked against `CINM`'s size and SHA-256, is transcoded into the SD set's name with the status `converted`. `--wav` keeps the sounds but still transcodes the movies: their names are the WebM's. The groups are stored uncompressed, and the core's listing (version 4) places each of their files: `in <group> <offset> <sha256> <size> <status> <name>` (`kp_mpq_stored_at`), so a group need not be open to know where a movie lies. [The format](formats/repack.md).
 
 **The transcode** (`kp_movie.c`, `kp_webm_write.c`). `kp_movie_smk_webm` opens the SMK with kp_cine's own player and encodes the frames it shows: VP9 profile 1, 4:4:4 sRGB, constant quality 32, `--cpu-used 2`, a key frame at least every 128 frames, one thread a movie (`kp_movie_vp9`). The sound is the first track decoded by `kp_smk`, Vorbis at `-q 3` (`kp_vorbis_from_wav`: the packets alone, with their granules and block sizes). It refuses a sound more than half a frame longer or shorter than the video. `kp_webm_write` muxes them into WebM (the Vorbis headers Xiph-laced as `CodecPrivate`, 1 ms timestamps, a cluster from each key frame, `DiscardPadding` on the sound's last block; no dates or random UIDs, so the same movie gives the same bytes), and the movie is read back by nestegg (`kp_webm_streams`) before it is kept: the same packets and sound length, else the repack fails. Each WebM is cached as `<smk sha256>-vp9-q32-c2-k128-vorbis-q3-webm1.webm` in `generated/cache/repack/`. The 28: 202.0 MB for 605.4 MB, 146 s on 14 cores with an empty cache (FFmpeg's 138 s), the same bytes from the cache.
 
-**The player reads WebM from either source** (`native/kp_app/kp_cine.c`, `sdl/kp_app_cine.c`). The pack's index and its reader are gone; `kp_cine_index_movies` indexes the catalog's movies the data has, as for an install. The host's `load` opens a movie when it begins: the WebM by its name (a repack's or a Remastered install's, HD2 first unless `--cinematics sd`), else the 1.17 install's Smacker file. `load` may answer `KP_CINE_LOAD_WAIT`: the run then waits for the movie, its time standing still (`r->loading`). A press while it waits ends it only if it comes after the wait began. On the web a movie whose group is not open is fetched alone by its range (`kp_res_raw_range`, `kp_fetch_start` with an offset; `web_sizes.txt` lists the groups, `kp_app_web_beside`); a computer or a phone opens every group it carries at start. The subtitles are read with each movie: the `.srt` of the language in effect, else of the install's text locale, else enUS (`KP_LOCALE_SUBTITLES`); `SUBS` and its overlay over the pack are gone, `kp_locale.c` only checks the language's `.srt` files.
+**The player reads WebM from either source** (`src/kp_app/kp_cine.c`, `sdl/kp_app_cine.c`). The pack's index and its reader are gone; `kp_cine_index_movies` indexes the catalog's movies the data has, as for an install. The host's `load` opens a movie when it begins: the WebM by its name (a repack's or a Remastered install's, HD2 first unless `--cinematics sd`), else the 1.17 install's Smacker file. `load` may answer `KP_CINE_LOAD_WAIT`: the run then waits for the movie, its time standing still (`r->loading`). A press while it waits ends it only if it comes after the wait began. On the web a movie whose group is not open is fetched alone by its range (`kp_res_raw_range`, `kp_fetch_start` with an offset; `web_sizes.txt` lists the groups, `kp_app_web_beside`); a computer or a phone opens every group it carries at start. The subtitles are read with each movie: the `.srt` of the language in effect, else of the install's text locale, else enUS (`KP_LOCALE_SUBTITLES`); `SUBS` and its overlay over the pack are gone, `kp_locale.c` only checks the language's `.srt` files.
 
 **`--cine-check` over any source.** It plays every movie the data has to its end, the GPU's picture against the CPU's. A subtitle is checked pixel by pixel: at least three quarters of its white pixels seen white in the GPU's picture, and more than the movie shows without it (the old area test failed on terran4's «Терраны!», 15 white pixels over a bright frame). On the web it refuses with a line: the movies come by ranges as they play.
 
@@ -245,7 +245,7 @@ Each is cached as `<sha256>-q3-s<serial>-speech.ogg`. From `/Applications/StarCr
 
 ## C6 as built (2026-11-12)
 
-**The placement table** (`native/kp_convert/kp_hd_ui_table.c`, `defs/scr/hd-ui-bw-1.17.0.1.json`, 17 KB).
+**The placement table** (`src/kp_convert/kp_hd_ui_table.c`, `defs/scr/hd-ui-bw-1.17.0.1.json`, 17 KB).
 - `kp_convert hd-ui-table DIR [--out PATH]` runs the Python converter's heuristics over a Remastered install. They live only here:
   - `place_frame`: where a GRP's HD frame lies when it is not at its usual place;
   - `same_picture`: which PCXs' HD art is the SD picture drawn again;
@@ -259,7 +259,7 @@ Each is cached as `<sha256>-q3-s<serial>-speech.ogg`. From `/Applications/StarCr
 - `tools/defs_c.py` compiles it as `SHUI` into `kp_defs_bw_1_17_0_1.c`.
 - `tools/ci.sh` makes the table again from the install and compares it with the committed one.
 
-**The layout from the install** (`native/kp_app/kp_hd_ui_scr.c`).
+**The layout from the install** (`src/kp_app/kp_hd_ui_scr.c`).
 - `kp_hd_ui_scr_build` lays a variant out by the table: each SD file of `kp_ui_data_art_paths` with HD art, its frames' sizes and formats from their DDS headers (ranged reads), their places. It gives `ui.kpd`'s HEAD, ASET and FRMS as the Python converter wrote them: HD2's 2,180 frames, HD's 2,184.
 - A frame's image is read and decoded when the canvas first shows it (`kp_hd_ui_scr_image`, `kp_hd_ui_scr_rgba`).
 - `kp_hd_ui_scr_console` builds `console.kpd` (`CONW`) from the install's HD2 consoles and the SD consoles' PCXs: the wings' tiles and the cells at one texel per logical pixel.
@@ -281,7 +281,7 @@ Each is cached as `<sha256>-q3-s<serial>-speech.ogg`. From `/Applications/StarCr
   - The layout at start: 70 to 77 ms (HD2 or HD).
   - The consoles' art: 164 ms from the install, 2.4 ms from the repack.
 
-**The repack** (`native/kp_convert/kp_hd_ui_pack.c`, `kp_repack.c`).
+**The repack** (`src/kp_convert/kp_hd_ui_pack.c`, `kp_repack.c`).
 - For each variant of the HD sets asked (`hd2-astc`'s is `hd2`), `kp_hd_ui_pack` writes the `ui.kpd` of its layout (`HDUI`): PNGs by `kp_icon_png`, BC blocks as the DDS holds them.
   - It goes in `koprulu-ui-<variant>.mpq`, stored uncompressed and read by ranges, its names under no prefix.
   - Its head goes in the core.
@@ -338,7 +338,7 @@ Each is cached as `<sha256>-q3-s<serial>-speech.ogg`. From `/Applications/StarCr
 
 ## C5 as built (2026-11-12)
 
-**The HD packs from the anims** (`native/kp_present/kp_anim.c`, `kp_pages.c`, `native/kp_app/kp_hd_scr.c`).
+**The HD packs from the anims** (`src/kp_present/kp_anim.c`, `kp_pages.c`, `src/kp_app/kp_hd_scr.c`).
 - `kp_anim_open` reads an anim's head and frame records. `kp_hd_scr_owners` picks the anim that draws each GRP entry: the first image naming the GRP, or the image `SD/images.rel` relates it to.
 - `kp_hd_layout_build` lays out an SD pack's HD pack from the anims' heads alone:
   - each image's frames by their block rectangles (a rectangle two frames share goes in once);
@@ -362,7 +362,7 @@ Each is cached as `<sha256>-q3-s<serial>-speech.ogg`. From `/Applications/StarCr
   - on the web, each layer fetched alone by a Range request within `koprulu-<set>.mpq`, at the offset the core's listing gives.
 - **Without a loader thread** (the web, or a platform where none starts), a page in a URL's group is fetched by its range; any other page is read or built at once, when it is asked for.
 
-**The repack** (`native/kp_convert/kp_repack.c`, `kp_hd_transcode.c`).
+**The repack** (`src/kp_convert/kp_repack.c`, `kp_hd_transcode.c`).
 - **Which sets.** `kp_convert repack --hd LIST` picks the sets:
   - from a Remastered install the default is the BC variants it holds (`hd2 hd`); `--hd none` writes none;
   - `make repack` asks for `hd2,hd2-astc,hd2-etc2` for the groups (phones and the web) and takes the default for `--single`;
@@ -640,7 +640,7 @@ file the runtime starts to read is in it without a twin in Python (the design ap
   open, `kp_res_exists`), a copy the archives hold but cannot give whole. With a recorder the install is the
   reference: nothing is checked against the compiled manifest, the names it lists absent are looked for, and an
   unlisted read is not logged. `test_res.res_records_the_reference_reads`, `res_damaged_copy_reads_its_head`.
-- **`kp_convert manifest DIR [--out PATH] [--check]`** (`native/kp_convert/kp_manifest.{h,c}`) runs the runtime's
+- **`kp_convert manifest DIR [--out PATH] [--check]`** (`src/kp_convert/kp_manifest.{h,c}`) runs the runtime's
   loaders over the reference install, on one thread, in one pass of 13 s: `kp_data_build` (the DAT, the scripts,
   grpmeta's GRP and LO files, the palettes and the tilesets' remapping PCX files, the campaign, the interface: its
   dialogs, pictures, fonts, texts, cursors, sounds, music and portraits), each catalog mission (`kp_data_mission`: its
@@ -698,7 +698,7 @@ once (`kp_flow_init`), as RunMainLoop `0x4679b0` opens it after cinematics 0 and
   active, DrawTitleBackground `0x4b5550` draws them opaque; DestroyTitleScreen `0x4b54c0` deletes the timer and frees
   them; DestroyTitleDialog `0x4b55b0` closes the dialog and sets the theme to −1 (the next screen's palette comes with
   it). `kp_ui_title_open`, `kp_ui_title_close`, `kp_ui_title_is_open` (IsTitleScreenOpen `0x4b5540`).
-- **The glue** (`native/kp_app/kp_hud.c`): `kp_glue_title` opens it as `KP_GLUE_TITLE`; it stands 1500 ms, RunGlueLoop
+- **The glue** (`src/kp_app/kp_hud.c`): `kp_glue_title` opens it as `KP_GLUE_TITLE`; it stands 1500 ms, RunGlueLoop
   `0x457510`'s `Sleep(1500)` after the images loaded under it (here they loaded before the window), with no
   interface timer and no idle work, the input dropped and the music's fade in running; then `kp_glue_menus` opens the
   main menu, closing the title first as RunGlueLoop does at each entry, whatever opens the menus.
@@ -818,7 +818,7 @@ data with no language beside the base, as the 1.17 install's.
 
 ## After C7: `kp_convert`'s review (2026-11-12)
 
-A review of the whole `native/kp_convert/` module found these, now fixed:
+A review of the whole `src/kp_convert/` module found these, now fixed:
 
 - **The movies' sound blocks were timed one packet late.** A Vorbis packet decodes the overlap of its block with the
   one before it, the first packet nothing, so a block's first sample is what the packets before it decode.

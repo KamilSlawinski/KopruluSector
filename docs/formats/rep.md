@@ -3,10 +3,10 @@
 StarCraft 1.17's replay files, which Koprulu writes and reads for single-player games: campaign games ([ADR 0020](../adr/0020-campaign-replays.md), stages in [docs/phase-replay.md](../phase-replay.md)) and, since phase M, custom maps' games ([ADR 0024](../adr/0024-game-setup-and-custom-maps.md)). A file Koprulu writes is played by the original, and the original's files are played by Koprulu, frame for frame. The original's code is P26 and P28 of the [atlas](../research/atlas/README.md): `WriteReplayFile` 0x480080, `ReadReplayFile` 0x480690, the recorder `RecordCommand` 0x478340 and the feed `FeedReplayCommands` 0x4769b0.
 
 Code:
-- `native/kp_app/kp_rep.{h,c}`: the file;
-- `native/kp_app/kp_record.{h,c}`: the command record and the playback's feed;
-- `native/kp_app/kp_session.c`: record and play;
-- `native/kp_app/kp_flow.c`: `LastReplay.rep`.
+- `src/kp_app/kp_rep.{h,c}`: the file;
+- `src/kp_app/kp_record.{h,c}`: the command record and the playback's feed;
+- `src/kp_app/kp_session.c`: record and play;
+- `src/kp_app/kp_flow.c`: `LastReplay.rep`.
 
 The research reader and writer are `tools/research/scdata/formats/rep.py`.
 

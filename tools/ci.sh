@@ -374,8 +374,8 @@ step "the generated CRC tables are current (tools/native/crc32_table.py: kp_kpf.
 step "the metallibs' oldest macOS is the product's deployment target (kp_gfx_gpu_gen's METAL_MACOS, ADR 0028)"
 # an older floor in tools/product.sh would leave its systems compiling every stage's MSL at the start
 macos_floor="$(sed -n 's/.*-DCMAKE_OSX_DEPLOYMENT_TARGET=\([0-9.]*\).*/\1/p' tools/product.sh | head -n 1)"
-if [ -z "$macos_floor" ] || ! grep -qF "#define METAL_MACOS \"$macos_floor\"" native/kp_gfx/tools/kp_gfx_gpu_gen.c ||
-  ! grep -qF "(macOS $macos_floor, " native/kp_gfx/kp_gfx_gpu_shaders.c; then
+if [ -z "$macos_floor" ] || ! grep -qF "#define METAL_MACOS \"$macos_floor\"" src/kp_gfx/tools/kp_gfx_gpu_gen.c ||
+  ! grep -qF "(macOS $macos_floor, " src/kp_gfx/kp_gfx_gpu_shaders.c; then
   echo "ci: tools/product.sh's macOS ${macos_floor:-(none)} is not METAL_MACOS of kp_gfx_gpu_gen.c and the header of" \
     "kp_gfx_gpu_shaders.c: set it there and regenerate the file" >&2
   exit 1

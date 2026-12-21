@@ -5,10 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../src/core/kp_gametype.h"
-#include "../src/core/kp_ids.h"
-#include "../src/core/kp_kpf.h"
-#include "../src/core/kp_sha256.h"
+#include "../game/kp_gametype.h"
+#include "../game/kp_ids.h"
+#include "../game/kp_kpf.h"
+#include "../game/kp_sha256.h"
 
 /* --- goldens --- */
 

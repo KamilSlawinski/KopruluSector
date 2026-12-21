@@ -3,10 +3,10 @@
  * handler, the placement ghosts and the UTF-8 decoder (kp_utf8.h). */
 #include "kp_test.h"
 
-#include "../../native/kp_core/src/core/kp_int.h"
-#include "../../native/kp_core/src/core/kp_kpf.h"
-#include "../../native/kp_core/src/core/kp_terrain.h"
-#include "../../native/kp_core/src/core/kp_utf8.h"
+#include "../../src/kp_core/game/kp_int.h"
+#include "../../src/kp_core/game/kp_kpf.h"
+#include "../../src/kp_core/game/kp_terrain.h"
+#include "../../src/kp_core/game/kp_utf8.h"
 
 #define DATA KP_T_DATA
 #define BASIC "tests/fixtures/kpf/basic.kpd"

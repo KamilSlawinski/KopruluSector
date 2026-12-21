@@ -4,13 +4,13 @@ Status: accepted (2026-11-08). The user approved the plan with the development c
 
 ## Context
 
-The product is driven by C state machines in `native/kp_app/sdl/kp_app_dev.c`: `--video-check`, `--touch-check`, `--save-check`, `--play-check` and `--hd-check`, about 1170 of its 1710 lines. A new scenario needs C and a rebuild, which is too dear for a one-off debugging run or for an agent that wants to look at a screen, act and look again. `--headless` (2026-11-07) already runs the product with a hidden window and no sound.
+The product is driven by C state machines in `src/kp_app/sdl/kp_app_dev.c`: `--video-check`, `--touch-check`, `--save-check`, `--play-check` and `--hd-check`, about 1170 of its 1710 lines. A new scenario needs C and a rebuild, which is too dear for a one-off debugging run or for an agent that wants to look at a screen, act and look again. `--headless` (2026-11-07) already runs the product with a hidden window and no sound.
 
 ## Decision
 
 1. **`koprulu --script FILE --script-out DIR`** runs a script: inputs, waits on conditions, observations (screenshots, the game's state, the interface's tree) and checks, with a window or `--headless`.
 2. **A line format of our own, no embedded language.** One command a line, no variables, no branches, no loops except `until`'s one repeated input. A line is split into words and its command is looked up in a table: the parse with its errors is about 1000 lines of C, the run about 300 (SC1). A branch a check needs goes into a `check` of C, not into the format.
-3. **The parse and the run have no SDL** (`native/kp_app/kp_script.c`, in `kp_app_core`, tested by `kp_test` natively, under the sanitizers and in wasm). The host resolves the names (keys, values, conditions, controls, checks), runs the inputs and the observations and gives the clock. The product's host is `native/kp_app/sdl/kp_app_script.c` over `kp_script_flow.c`.
+3. **The parse and the run have no SDL** (`src/kp_app/kp_script.c`, in `kp_app_core`, tested by `kp_test` natively, under the sanitizers and in wasm). The host resolves the names (keys, values, conditions, controls, checks), runs the inputs and the observations and gives the clock. The product's host is `src/kp_app/sdl/kp_app_script.c` over `kp_script_flow.c`.
 4. **Names are checked before the game starts:** a typo in a key, a value or a control is a parse error with its file and line (exit code 2), not a failure 40 steps in.
 5. **A frame's steps run in the main thread after the frame is drawn.** Observations run at once; an input ends the frame's steps (a line ending in `&` shares the frame with the next input); a wait ends them until it holds.
 6. **The development checks are ported to scripts and their flags removed** in the order video, touch, save, play, HD. Pixel comparisons and the HD coverage stay in C as named checks. Each port runs beside the old flag in CI first, and a patch that breaks what the check guards must make the script fail. `--autotest`, `--cine-check` and `--bench-frames` stay flags: they sweep all missions, cinematics or frames.

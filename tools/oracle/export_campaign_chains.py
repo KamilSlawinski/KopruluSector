@@ -6,7 +6,7 @@ tools/research/sc_emulator/aggregate.py from the private chain runs) records, fo
 played through the original's campaign progression (each mission won with "there is no cow level", one lost with
 "game over man"), each mission's result, the name its SetNextScenario left, the next mission AdvanceCampaignAfterGame
 0x4bb790 created and the profile progress it saved, and how the chain ended. tests/c/test_campaign.c plays the
-same chains through kp_campaign (native/kp_core/src/core/kp_campaign.c). docs/research/evidence/native-triggers-static.json adds every Set Next Scenario
+same chains through kp_campaign (src/kp_core/game/kp_campaign.c). docs/research/evidence/native-triggers-static.json adds every Set Next Scenario
 name of the campaign maps' triggers (`next_scenario_candidates`) with the map that names it.
 
 Output: tests/golden/oracle/campaign_chains.json.

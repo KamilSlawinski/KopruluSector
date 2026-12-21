@@ -9,7 +9,7 @@
 
 #include "kp_json.h"
 #include "kp_runner.h"
-#include "../src/core/kp_campaign.h"
+#include "../game/kp_campaign.h"
 
 #ifdef __cplusplus
 extern "C" {

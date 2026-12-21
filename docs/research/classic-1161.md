@@ -28,7 +28,7 @@ Every address moved. What was compared byte for byte (the tables the profile's `
 - **The campaign tables** (`defs/campaign`): the rows of Zerg, Terran, Protoss, and the three expansion tables are in
   1.16.1 at 0x4ffca0, 0x4ffc20, 0x4ffd18, 0x4ffde8, 0x4ffd90 and 0x4ffe78, row for row.
 - **The cheat hashes**: all 17 of them (the two 32-bit words of each) are in 1.16.1 at 0x500af8..0x500b80.
-- **The map signature modulus** (Blizzard's RSA-2048 key, [kp_map_class.h](../../native/kp_app/kp_map_class.h)): the
+- **The map signature modulus** (Blizzard's RSA-2048 key, [kp_map_class.h](../../src/kp_app/kp_map_class.h)): the
   same 256 bytes with the exponent word 65537 at +0x100, at **0x5007d8** in 1.16.1 (1.17.0.1: 0x4eec90).
 - **The icon**: `kp_convert icon` gives the same pixels from both executables (the 64/48/32/16 images).
 

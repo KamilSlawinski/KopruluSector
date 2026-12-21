@@ -218,7 +218,7 @@ class PythonTestsTest(unittest.TestCase):
 class RepositoryKeyTest(unittest.TestCase):
     READ = ("tools/research/scdata/kpf/kpd.py", "defs/ui/dialogs.json", "docs/research/notes.md", "tests/golden/a.json",
             "tools/compatibility.py", "README.md")
-    NOT_READ = ("native/kp_core/src/kp_text.c", "tests/c/test_save.c", "docs/formats/kpd.md", ".github/workflows/ci.yml",
+    NOT_READ = ("src/kp_core/game/kp_text.c", "tests/c/test_save.c", "docs/formats/kpd.md", ".github/workflows/ci.yml",
                 "tools/ci.sh", "build/ignored")
 
     def test_key_follows_the_files_the_tests_read(self):

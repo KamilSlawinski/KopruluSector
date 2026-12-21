@@ -1,7 +1,7 @@
 /*
  * kp_present: the presentation of the game and its interface in plain C (plan phase S, stage S2; ADR 0012). It
  * turns the native core's state (kp_core: the images world, the fog view, the interface's canvas) into CPU buffers
- * and a frame plan that a drawing backend (native/kp_gfx) uploads and draws, and it reads the data the drawing
+ * and a frame plan that a drawing backend (src/kp_gfx) uploads and draws, and it reads the data the drawing
  * needs (the palettes, the tilesets, the resource packs' frame tables). No SDL, no GL: the C suites test it headless.
  *
  * Its parts: the draw list and its composition plan (kp_draw_list.c, ADR 0006), the lookup rows (kp_lookups.c), the

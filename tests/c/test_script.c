@@ -1,5 +1,5 @@
 /*
- * The scripts' parse and run (native/kp_app/kp_script.c, koprulu --script) over a recording host: every command's
+ * The scripts' parse and run (src/kp_app/kp_script.c, koprulu --script) over a recording host: every command's
  * parse and the lines the parse refuses, includes, the frames' rules (an input ends the frame's steps, " &" shares it,
  * a wait's steps run in the frame it holds in), timeouts, until's repeated input, marks, expect's abort and check's count.
  */

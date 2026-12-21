@@ -1,4 +1,4 @@
-/* The product's session (native/kp_app/kp_session.h; plan phase S, stage S2): the clock, the saves and loads on a
+/* The product's session (src/kp_app/kp_session.h; plan phase S, stage S2): the clock, the saves and loads on a
  * scenario map (the save container with the queued commands, the campaign and the presentation's state), the atomic
  * save file and the profile. */
 #include "kp_test_app.h"

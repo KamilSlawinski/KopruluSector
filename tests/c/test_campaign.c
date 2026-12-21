@@ -9,7 +9,7 @@
 #include <ctype.h>
 #include <string.h>
 
-#include "../../native/kp_core/src/core/kp_campaign.h"
+#include "../../src/kp_core/game/kp_campaign.h"
 
 #define CHAINS "tests/golden/oracle/campaign_chains.json"
 #define MODE_MENU 4   /* the game mode the campaign's end leaves to when it names a glue state (no epilog) */

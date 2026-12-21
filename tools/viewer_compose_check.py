@@ -25,7 +25,7 @@ opaque pixels; 0x40ad1b, 0x4c03b0), then the images in rank order:
      original's traversal order; 2, 4, 5, 7: then the owner-mapped index where its
      brightness exceeds the parameter byte (signed); 5/7 blend through trans50 first;
   12: the warp texture frame `param` at the frame's pixel positions; 15: the frame edges in
-     the logged colour; 11: the logged bar pixels (native/kp_present/kp_health_bar.c, checked
+     the logged colour; 11: the logged bar pixels (src/kp_present/kp_health_bar.c, checked
      against the original by tests/c/test_present.c health_bars_equal_original).
 It reports, per view, whether the CRCs match.
 
@@ -293,7 +293,7 @@ def compose(data: Data, map_size: tuple[int, int], view: dict) -> bytes:
                  (width, height), view.get("cells", {}))
     for rank, method, owner, param, path, frame, left, top, flip, row in sorted(view["draws"]):
         if method == HEALTH_BAR:
-            # The viewer logs the bar the presentation drew with native/kp_present/kp_health_bar.c,
+            # The viewer logs the bar the presentation drew with src/kp_present/kp_health_bar.c,
             # which tests/c/test_present.c checks against the original 0x464d20.
             bw, bh, cells = view["bars"][rank]
             for k, v in enumerate(cells):

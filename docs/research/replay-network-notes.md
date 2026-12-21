@@ -117,7 +117,7 @@ Method: the emulator ran the test scenario `save_effects` (terran01's map, eleve
 ### A cut-off last command (2026-11-14)
 
 From the disassembly of `ExecuteTurnCommands` 0x475d30: for each command the dispatcher subtracts the command's length from the bytes left (`sub esi, len`) and stops the whole buffer when the result is negative (`js`), before it calls the handler. So a cut-off last command is never run, and nothing past the buffer is read. Selection commands 9–0x0b check their first two bytes, then 2·n more. Save and load (6, 7) take their name from `ValidateNetString` 0x476e20 with no formatting and no control codes allowed: no terminator within min(0x1c, bytes left), or any byte 1–31, stops the buffer. Bytes from 0x80 pass.
-- The remake's walker `kp_record_split` (`native/kp_app/kp_record.c`) did the same, except that it let control codes through in a save's name; it now stops at them as the original does. `test_kp_rep.split_stops_at_a_cut_last_command` covers a whole and a cut right click, a lone command id, a tab in a save's name, a name with bytes from 0x80, a name with no terminator, and names at the length bound.
+- The remake's walker `kp_record_split` (`src/kp_app/kp_record.c`) did the same, except that it let control codes through in a save's name; it now stops at them as the original does. `test_kp_rep.split_stops_at_a_cut_last_command` covers a whole and a cut right click, a lone command id, a tab in a save's name, a name with bytes from 0x80, a name with no terminator, and names at the length bound.
 - `kp_execute_command` in `kp_core` fails the game on a read past a command's size. That cannot happen behind `kp_record_split`, which hands on only whole commands. A network turn must go through the same walker.
 
 ## Network play

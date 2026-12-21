@@ -225,7 +225,7 @@ LOADER_ROW = struct.Struct("<4s5B3I")
 
 
 def loader_section(tables: LoaderTables) -> bytes:
-    """CHKL, the loader tables the runtime reads a scenario by (native/kp_core kp_chk.c, ADR 0018 stage D4): u8
+    """CHKL, the loader tables the runtime reads a scenario by (src/kp_core kp_chk.c, ADR 0018 stage D4): u8
     descriptor count; per descriptor (by version) u16 version, u8 expansion required, u8 row count and the rows of
     every group in GROUPS order, each group's in its table's order (LOADER_ROW, each with its group and its handler's
     payload rule); u8 count and the ignored tags; the SHA-256 of the executable's VCOD resource. The runtime picks the

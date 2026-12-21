@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the tables of defs/ the game reads at run time as C (ADR 0018, phase D): native/kp_core/src/defs/kp_defs.h
+"""Writes the tables of defs/ the game reads at run time as C (ADR 0018, phase D): src/kp_core/defs/kp_defs.h
 and kp_defs_*.c. The game reads an install directly and checks every file it reads against the profile's input
 manifest, so the profile (defs/profile/<id>.json: the executable, the archives in their order) and the manifest
 (defs/scr/inputs-<id>.json: each file's size and SHA-256, the names absent from the reference install) are compiled
@@ -16,7 +16,7 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "native/kp_core/src/defs"
+OUT = ROOT / "src/kp_core/defs"
 PROFILE = "bw-1.17.0.1"
 
 log = logging.getLogger("defs_c")
@@ -215,7 +215,7 @@ def l10n_tables(l10n: dict) -> list[tuple[str, bytes]]:
 
 def scr_tables(profile_id: str) -> list[tuple[str, bytes]]:
     """How a StarCraft: Remastered install's own formats are brought back to the profile's files (stage D6; scdata/casc
-    source.py _remake and rebuild.py; native/kp_app/kp_res_scr.c reads them), from the manifest's extras and
+    source.py _remake and rebuild.py; src/kp_app/kp_res_scr.c reads them), from the manifest's extras and
     defs/scr/texts-<profile>.json. Names are normalized,
     each list in the order the converter walks it: by the manifest name in lower case (its '\\' separators).
     - SPAL: u16 palettes; per palette (by its hash) u16 donors and their names (u8 length, bytes): the PCX files of it;
@@ -293,7 +293,7 @@ def scr_tables(profile_id: str) -> list[tuple[str, bytes]]:
 
 def hd_ui_table(profile_id: str) -> bytes:
     """SHUI, the HD interface's placement table (defs/scr/hd-ui-<profile>.json, kp_convert hd-ui-table's; ADR 0019,
-    stage C6; native/kp_app/kp_hd_ui_scr.c reads it): u8 variants; per variant its name (u8 length, bytes), u16 files
+    stage C6; src/kp_app/kp_hd_ui_scr.c reads it): u8 variants; per variant its name (u8 length, bytes), u16 files
     and per file its CASC name and its 16-byte content key, u16 moved frames and per frame its SD path, u16 frame, i16
     x, y, then the consoles' centre pieces' columns, i16 each (zerg, terran, protoss)."""
     table = json.loads((ROOT / "defs/scr" / f"hd-ui-{profile_id}.json").read_text())

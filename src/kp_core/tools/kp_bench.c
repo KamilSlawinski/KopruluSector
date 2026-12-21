@@ -26,7 +26,7 @@
 #include "kp_oracle.h"
 #include "kp_res.h"
 #include "kp_runner.h"
-#include "../src/core/kp_kpf.h"
+#include "../game/kp_kpf.h"
 #include "zlib.h"
 
 #define SLOWEST 8

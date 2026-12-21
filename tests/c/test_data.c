@@ -15,8 +15,8 @@
 #include "kp_defs.h"
 #include "kp_present.h"
 #include "kp_sha256.h"
-#include "../../native/kp_core/src/core/kp_aiscript.h"
-#include "../../native/kp_core/src/core/kp_start.h"
+#include "../../src/kp_core/game/kp_aiscript.h"
+#include "../../src/kp_core/game/kp_start.h"
 
 #define DIR KP_T_FIXTURES
 #define EXPECT DIR "expect.json"

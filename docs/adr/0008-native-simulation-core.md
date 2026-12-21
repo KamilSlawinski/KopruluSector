@@ -127,7 +127,7 @@ scenario's 8.87 → 5.64 MB), the capacity scenario's mean step −2.6 % ([phase
 same. The other unit fields stay `int64_t` until each one's values are shown to fit (`TODO` in `kp_game.h`).
 
 The simulation's two floating-point sites (`kp_strength.c`'s `floor(sqrt(x) * 758 / 100)`, `kp_formation.c`'s
-`floor(sqrt(area * scale))`; the only sources of `src/core` and `src/defs` that may include `<math.h>`, `<tgmath.h>` or
+`floor(sqrt(area * scale))`; the only sources of `kp_core/game` and `kp_core/defs` that may include `<math.h>`, `<tgmath.h>` or
 `<fenv.h>`: `tools/boundaries.sh`) build with `-ffp-contract=off` since 2026-11-29, a precaution: neither has a
 multiply and an add today, but one added would be fused into one rounding by clang on arm64 and GCC where an x86-64
 build (no FMA in its baseline) rounds twice, and two platforms of one network game could part.

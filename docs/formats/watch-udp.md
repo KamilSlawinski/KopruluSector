@@ -3,7 +3,7 @@
 The host of a network game serves its replay as it grows; a viewer (`koprulu --watch HOST`) plays it as a replay
 whose record's end grows. StarCraft 1.17 has no such feature, so the protocol is Koprulu's own and stays off Storm's
 ports: an original peer never sees it ([ADR 0027](../adr/0027-network-game-viewers.md)). The code is
-`native/kp_app/kp_watch.{h,c}`; the playback's side is `kp_record_grow` and `kp_turns_watch`.
+`src/kp_app/kp_watch.{h,c}`; the playback's side is `kp_record_grow` and `kp_turns_watch`.
 
 ## Datagrams
 

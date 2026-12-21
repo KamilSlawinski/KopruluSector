@@ -32,7 +32,7 @@ static const uint8_t BACKGROUND[3] = { 16, 20, 28 };
 #define IOS_FILL 0.88
 #define ANDROID_LEGACY_DP 48
 #define ANDROID_ADAPTIVE_DP 108
-#define WINDOW_ICON_SIZE 256 /* the one the Linux build loads for its window (native/kp_app/sdl/kp_app_main.c) */
+#define WINDOW_ICON_SIZE 256 /* the one the Linux build loads for its window (src/kp_app/sdl/kp_app_main.c) */
 
 static const int ICO_SIZES[] = { 16, 32, 48, 64, 128, 256 };
 static const int FAVICON_ICO_SIZES[] = { 16, 32, 48 };

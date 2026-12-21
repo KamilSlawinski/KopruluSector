@@ -24,7 +24,7 @@ player with `kp_convert` (already in the releases) on their own computer.
    the same line in later stages (an APK that looks for the repack in the app's own folder, an IPA that takes it through
    file sharing): they are not built yet.
 2. **The web page fetches its core when it starts.** The build with `KP_WEB_FETCH_CORE=ON` (CMakeLists.txt: the shell
-   page `native/kp_app/web/shell.html` is written with that choice) preloads nothing. Before the program runs the page
+   page `src/kp_app/web/shell.html` is written with that choice) preloads nothing. Before the program runs the page
    fetches `generated/repack/koprulu-core.mpq` (about 50 MB) and `generated/web_sizes.txt` from beside itself, shows the
    progress, and writes both where a preloaded build has them (`/data/generated/...` in memory): the program, its group
    fetches and its language groups are not changed. The page holds the program's start (a run dependency) until the core

@@ -4,7 +4,7 @@ Status: accepted (phase S, 2026-10-25). The user approved the plan (inline desig
 
 ## Context
 
-After phase 9 Defold is a thin shell. The deterministic simulation and the interface's rules are native C (`native/kp_core`, ADR 0008 and ADR 0010) and do not depend on the engine. Defold and Lua hold the presentation (`presentation/`), the render script and its materials (`render/`), the product and the viewer (`main/`, `viewer/`), the mission manager and the campaign (`game/`), the Lua test suites (`tests/lua/`) and the oracle's tools (`tools/lua/`).
+After phase 9 Defold is a thin shell. The deterministic simulation and the interface's rules are native C (`src/kp_core`, ADR 0008 and ADR 0010) and do not depend on the engine. Defold and Lua hold the presentation (`presentation/`), the render script and its materials (`render/`), the product and the viewer (`main/`, `viewer/`), the mission manager and the campaign (`game/`), the Lua test suites (`tests/lua/`) and the oracle's tools (`tools/lua/`).
 
 The engine's limits shaped a good part of the drawing and the data:
 - the restore pass and the rank kept in the index target's G/B (Vulkan does not keep a target's contents across rebinds, ADR 0006 §7a);
@@ -37,11 +37,11 @@ The engine's limits shaped a good part of the drawing and the data:
    - GL is loaded by a small generated table over `SDL_GL_GetProcAddress`.
    - The test suites read JSON with their own reader.
 6. **No Lua.**
-   - The presentation becomes `native/kp_present` (plain C, no SDL or GL).
-   - The application becomes `native/kp_app`: the session (the manager, the clock passed in), the glue and game flow, input, audio, the virtual file system, the profile and the saves.
+   - The presentation becomes `src/kp_present` (plain C, no SDL or GL).
+   - The application becomes `src/kp_app`: the session (the manager, the clock passed in), the glue and game flow, input, audio, the virtual file system, the profile and the saves.
    - The campaign, the save container and the remaining data readers move into `kp_core` (since ADR 0023 two libraries: the simulation `kp_sim` and the interface `kp_ui`).
    - The tests become `tests/c` (`kp_test`), the oracle's tools become `kp_oracle` subcommands with the same protocols, and the golden files become JSON.
-   - The Lua binding (`native/kp_core/src/lua`), the Defold extensions and the toolchain's bob, dmengine, LuaJIT and Lua 5.1 are removed once the replacement passes the oracles (stage S7).
+   - The Lua binding, the Defold extensions and the toolchain's bob, dmengine, LuaJIT and Lua 5.1 are removed once the replacement passes the oracles (stage S7).
 7. **Build:** CMake for every target. SDL3 and SDL3_mixer are subprojects built from the pinned source archives (`tools/toolchain/fetch.sh`, checked by SHA-256).
    - Patches: `fetch.sh` applies the tracked `tools/toolchain/patches/<name>-<version>/*.patch` to the extracted source and stamps it with their SHA-256 (`.kp-patches`); a source with another stamp is extracted again. A patch holds a fix the pinned release lacks, until a release has it. SDL 3.4.18 carries two: SDL main's 36864b6 (a stream that cannot be built again keeps the device's buffer sizes instead of crashing), and AAudio's resume rebuilding a stream the audio server closed while the app was frozen in the background (the [phase 10 note](../phase10.md#android-lost-its-sound-after-a-long-pause-2026-11-02)).
    - macOS, Windows and Linux: Ninja.

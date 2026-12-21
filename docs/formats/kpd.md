@@ -22,7 +22,7 @@ The sections that hold the executable's tables rather than the install's files (
 
 ## `dat.kpd` (schema 1)
 
-- **Reader:** `native/kp_core/src/core/kp_dat.c`.
+- **Reader:** `src/kp_core/game/kp_dat.c`.
 - **Tests:**
   - `tools/research/scdata/tests/test_dat.py`.
 
@@ -103,7 +103,7 @@ A table is u16 words: a leading zero, records `id, tokens…, 0xffff`, and a fin
 
 The raw table keeps everything: the count, the offsets (including shared ones), allocated blocks, and the embedded NULs after the first substring (274 blocks in `stat_txt`). Control bytes are not normalised.
 
-**Lookup.** Use `native/kp_core/src/core/kp_mission.c` (`kp_map_string``, which follows `0x4c13b0`:
+**Lookup.** Use `src/kp_core/game/kp_mission.c` (`kp_map_string``, which follows `0x4c13b0`:
 - only the low 16 bits of the id are used;
 - id 0 returns nil;
 - an id past the count returns the empty string.
@@ -114,7 +114,7 @@ The raw table keeps everything: the count, the offsets (including shared ones), 
 
 ## `iscript.kpd` (schema 2)
 
-- **Reader:** `native/kp_core/src/core/kp_iscript.c`, `kp_aiscript.c`.
+- **Reader:** `src/kp_core/game/kp_iscript.c`, `kp_aiscript.c`.
 - **Provenance hash:** `defs/iscript/`, which gives the `SLOT` counts.
 - **Tests:**
   - `tools/research/scdata/tests/test_scripts.py`.
@@ -160,7 +160,7 @@ The directories are not rebuilt; the runtime resolves ids with the native rule `
 
 One file per tileset, named by the `ERA & 7` order: badlands, platform, install, ashworld, jungle, desert, ice, twilight.
 
-- **Reader and import:** `native/kp_present/kp_tileset.c` (`kp_terrain_import``.
+- **Reader and import:** `src/kp_present/kp_tileset.c` (`kp_terrain_import``.
 - **Python twin:** `tools/research/scdata/derive/terrain.py`.
 - **Tests:**
   - `tools/research/scdata/tests/test_terrain.py`;
@@ -195,7 +195,7 @@ The C version (`kp_terrain_import`) is tested against the Python twin.
 
 ## `palettes.kpd` (schema 1)
 
-- **Reader:** `native/kp_present/kp_lookups.c`, `kp_palette.c`.
+- **Reader:** `src/kp_present/kp_lookups.c`, `kp_palette.c`.
 - **Tests:**
   - `tools/research/scdata/tests/test_palettes.py`.
 
@@ -228,7 +228,7 @@ The section contents follow the native loaders. Original data was checked for:
 
 ## `fonts.kpd` (schema 1)
 
-- **Reader:** `native/kp_core/src/ui/kp_ui_core.c`.
+- **Reader:** `src/kp_core/ui/kp_ui_core.c`.
 - **Glyph atlas:** `kp_ui_core.c` (the Python converter's `emit/fonts.py` until stage C2).
 - **Tests:**
   - `tools/research/scdata/tests/test_fonts.py`.
@@ -253,7 +253,7 @@ A zero skip plots even mask 0; a positive skip plots only a nonzero mask inside 
 
 ## A language's parts ([ADR 0016](../adr/0016-localization.md); [ADR 0019](../adr/0019-install-or-repack-converter-in-c.md), stage C3)
 
-The runtime builds a language from StarCraft: Remastered's own files, `locales/<loc>/Assets/` in the install or the repack's language group ([the repack](repack.md)): `kp_locale_build`, `kp_locale_mission` and `kp_locale_glyphs` (`native/kp_app/kp_locale.c`), by the rules `defs/l10n/` holds (compiled by `tools/defs_c.py`). Its parts go to the interface as a `KpUiLocale` (`kp_ui_set_locale`), a mission's strings to `kp_host_game_text`; a part of other row counts or dialogs than the base's, or malformed, is refused and the base's stays. Nothing is written: `kp_convert locale-check DIR` builds every part of each language a source holds and writes the checks to `reports/locale-<loc>.json`. Until stage C3 `python3 -m converter locale` wrote the same parts as overlays under `generated/locale/` (`glyphs.kpd`, `<loc>/strings.kpd`, `ui.kpd`, `cinematics.kpd`, `missions/*.kpm`), which nothing reads now.
+The runtime builds a language from StarCraft: Remastered's own files, `locales/<loc>/Assets/` in the install or the repack's language group ([the repack](repack.md)): `kp_locale_build`, `kp_locale_mission` and `kp_locale_glyphs` (`src/kp_app/kp_locale.c`), by the rules `defs/l10n/` holds (compiled by `tools/defs_c.py`). Its parts go to the interface as a `KpUiLocale` (`kp_ui_set_locale`), a mission's strings to `kp_host_game_text`; a part of other row counts or dialogs than the base's, or malformed, is refused and the base's stays. Nothing is written: `kp_convert locale-check DIR` builds every part of each language a source holds and writes the checks to `reports/locale-<loc>.json`. Until stage C3 `python3 -m converter locale` wrote the same parts as overlays under `generated/locale/` (`glyphs.kpd`, `<loc>/strings.kpd`, `ui.kpd`, `cinematics.kpd`, `missions/*.kpm`), which nothing reads now.
 
 | Part | Form |
 |---|---|
@@ -282,11 +282,11 @@ The advance is `x + width + 1`, as a slot's. A glyph stays in its FNT font's cel
 
 ## `console.kpd` (schema 1)
 
-The console's shape on a screen other than the original's ([ADR 0011](../adr/0011-interface-panels-and-layouts.md), 2026-11-05), from StarCraft: Remastered's art, for every kind of graphics: built from a Remastered install's HD2 consoles and SD console PCXs when the program starts (`native/kp_app/kp_hd_ui_scr.c`, `kp_hd_ui_scr_console_art`: 164 ms on 1.23.10), or read from a repack's core (`koprulu\console.kpd`); a 1.17 install has no such art. Optional: without it the console stays the original's, in the `classic` arrangement. Section `CONW`: u8 races; per race a letter (`z`, `t`, `p`), 127 bytes (the colour table: the most used palette indices of the race's console PCX), then five records (left piece, centre piece, right piece, left tile, right tile): i16 x, y (logical, in the console PCX's coordinates), u16 width, height, period (the tiles': they repeat every period columns from x; the pieces 0), width × height cells: 0 none, else 1 + the colour's place in the table, `0x80` where the art covers less than half the logical pixel (the HD art's edge: a silhouette, not an SD pixel).
+The console's shape on a screen other than the original's ([ADR 0011](../adr/0011-interface-panels-and-layouts.md), 2026-11-05), from StarCraft: Remastered's art, for every kind of graphics: built from a Remastered install's HD2 consoles and SD console PCXs when the program starts (`src/kp_app/kp_hd_ui_scr.c`, `kp_hd_ui_scr_console_art`: 164 ms on 1.23.10), or read from a repack's core (`koprulu\console.kpd`); a 1.17 install has no such art. Optional: without it the console stays the original's, in the `classic` arrangement. Section `CONW`: u8 races; per race a letter (`z`, `t`, `p`), 127 bytes (the colour table: the most used palette indices of the race's console PCX), then five records (left piece, centre piece, right piece, left tile, right tile): i16 x, y (logical, in the console PCX's coordinates), u16 width, height, period (the tiles': they repeat every period columns from x; the pieces 0), width × height cells: 0 none, else 1 + the colour's place in the table, `0x80` where the art covers less than half the logical pixel (the HD art's edge: a silhouette, not an SD pixel).
 
 ## `ui.kpd` (schema 4)
 
-- **Reader:** `native/kp_core/src/ui/kp_ui_core.c` (`kp_ui_new_data` over a `KpUiData`; a language's parts, `kp_ui_set_locale`).
+- **Reader:** `src/kp_core/ui/kp_ui_core.c` (`kp_ui_new_data` over a `KpUiData`; a language's parts, `kp_ui_set_locale`).
 - **Parser and fixup model:** `tools/research/scdata/formats/dialog.py`.
 - **Tests:**
   - `tools/research/scdata/tests/test_ui.py`;
@@ -356,7 +356,7 @@ The console's shape on a screen other than the original's ([ADR 0011](../adr/001
 
 ## `sounds.kpd` (schema 2)
 
-- **Reader:** `native/kp_core/src/ui/kp_ui_sound.c`.
+- **Reader:** `src/kp_core/ui/kp_ui_sound.c`.
 - **Tests:**
   - `tools/research/scdata/tests/test_sounds.py`.
 
@@ -394,7 +394,7 @@ The portrait variant table lives in `portraits.kpd` with the portrait palettes.
 
 ## `portraits.kpd` (schema 2)
 
-- **Reader:** `native/kp_core/src/ui/kp_ui_portrait.c`.
+- **Reader:** `src/kp_core/ui/kp_ui_portrait.c`.
 - **Atlases:** the runtime's (`kp_ui_portrait.c`; the Python converter's `emit/portraits.py` until stage C2).
 - **Tests:**
   - `tools/research/scdata/tests/test_portraits.py`.
@@ -418,7 +418,7 @@ The portrait variant table lives in `portraits.kpd` with the portrait palettes.
 
 ## `grpmeta.kpd` (schema 1)
 
-- **Reader:** `native/kp_core/src/core/kp_grpmeta.c`.
+- **Reader:** `src/kp_core/game/kp_grpmeta.c`.
 - **Writer:** `kpd.build_grpmeta`; opacity runs and the Python twin of `0x40fd50` in `tools/research/scdata/formats/grp.py`; LO checks in `tools/research/scdata/formats/lo.py`.
 - **Atlases and packs:** the runtime's packer (`kp_packs.c`, stage D5; the Python converter's `kpf/resources.py` was its twin until ADR 0019's stage C7), see [resource packs](packs.md).
 - **Tests:**
@@ -457,7 +457,7 @@ The runs are the RLE packets in canonical form, which gives the same result for 
 
 ## `campaign.kpd` (schema 1)
 
-Written from the manifest `defs/campaign/<profile>.json` (the executable's tables, checked against `StarCraft.exe` by `tools/research/scdata/tests/test_campaign.py`) and `arr\mapdata.dat`/`mapdata.tbl`. Read by `native/kp_core/src/core/kp_campaign.c`; the progression rules are the same file (atlas P41).
+Written from the manifest `defs/campaign/<profile>.json` (the executable's tables, checked against `StarCraft.exe` by `tools/research/scdata/tests/test_campaign.py`) and `arr\mapdata.dat`/`mapdata.tbl`. Read by `src/kp_core/game/kp_campaign.c`; the progression rules are the same file (atlas P41).
 
 | Section | Content |
 |---|---|

@@ -1,6 +1,6 @@
 /*
  * A host's native game (plan phase S, stage S2): a mission's game with the data it starts from, its generators, the
- * files it keeps and the data identity of its saves (the CRC-32s of the files). The product's session (native/kp_app)
+ * files it keeps and the data identity of its saves (the CRC-32s of the files). The product's session (src/kp_app)
  * and the oracle's tools (kp_runner.h KpOracleGame) start their games here; the host reads the files (from a directory,
  * an Android asset, the web's preloaded data) and hands them over.
  */

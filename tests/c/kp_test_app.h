@@ -1,4 +1,4 @@
-/* The helpers of the C suites that run the product's own code (native/kp_app: test_session.c, test_flow.c). */
+/* The helpers of the C suites that run the product's own code (src/kp_app: test_session.c, test_flow.c). */
 #ifndef KP_TEST_APP_H
 #define KP_TEST_APP_H
 

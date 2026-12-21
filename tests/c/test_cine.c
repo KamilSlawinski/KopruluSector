@@ -1,5 +1,5 @@
 /*
- * The cinematics' player (native/kp_app/kp_cine.c, ADR 0015; ADR 0019, stage C4): the index of the data's movies, the
+ * The cinematics' player (src/kp_app/kp_cine.c, ADR 0015; ADR 0019, stage C4): the index of the data's movies, the
  * colour, the frames of the fixtures' WebM (tests/fixtures/kpf: a 4:4:4 sRGB movie as the SD ones are and a 4:2:0
  * studio-range one as the HD2 ones, 64 x 48, 12 frames, each with the frames FFmpeg decodes from it, the second with
  * subtitles) and the refusals of a movie or a packet that is not right; a run of the movies over a host that loads

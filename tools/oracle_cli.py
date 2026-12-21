@@ -1,5 +1,5 @@
 """The command line of the oracle tools for the Python checkers: kp_oracle's subcommands
-(native/kp_core/tools/kp_oracle_main.c; build/cmake/kp_oracle, or the KP_ORACLE environment variable). They read the
+(src/kp_core/tools/kp_oracle_main.c; build/cmake/kp_oracle, or the KP_ORACLE environment variable). They read the
 goldens' JSON (tests/golden/oracle/**/*.json).
 """
 from __future__ import annotations

@@ -3,7 +3,7 @@
  * from the files of a source kp_res opened (a repack or an install): the data set's DAT, the shared game data
  * (grpmeta, iscript, the AI scripts), the palettes, the campaign, the interface's data, and the missions' catalog (the
  * campaign's mission directories by mapdata index, then the test scenarios of generated/scenarios/index.txt). The app
- * (sdl/kp_app_files.c), the oracle's tools (native/kp_core/tools/kp_runner.c) and the C suites (tests/c) share it.
+ * (sdl/kp_app_files.c), the oracle's tools (src/kp_core/tools/kp_runner.c) and the C suites (tests/c) share it.
  *
  * A mission is built from its files: a campaign mission from its scenario (kp_mission_from_files), a test scenario
  * from its CHK (generated/scenarios/<name>.chk, scdata/scenarios.py) with the packs its index line names.

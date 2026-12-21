@@ -1,6 +1,6 @@
 # The repack (`koprulu*.mpq`)
 
-[ADR 0018](../adr/0018-original-data-at-run-time.md), stage D8. `kp_convert repack` (`native/kp_convert/kp_repack.c`, since ADR 0019's stage C1; before it `python3 -m converter repack`) writes the files the game reads from an install, in their original formats, into MPQ archives; `kp_res` (`native/kp_app/kp_res.c`) reads them before an install in `--data`.
+[ADR 0018](../adr/0018-original-data-at-run-time.md), stage D8. `kp_convert repack` (`src/kp_convert/kp_repack.c`, since ADR 0019's stage C1; before it `python3 -m converter repack`) writes the files the game reads from an install, in their original formats, into MPQ archives; `kp_res` (`src/kp_app/kp_res.c`) reads them before an install in `--data`.
 
 ## The archives
 

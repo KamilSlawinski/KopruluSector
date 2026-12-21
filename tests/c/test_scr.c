@@ -1,4 +1,4 @@
-/* kp_scr (native/kp_app/kp_scr.h, ADR 0018 stage D6): StarCraft: Remastered's own formats brought back to 1.17's files,
+/* kp_scr (src/kp_app/kp_scr.h, ADR 0018 stage D6): StarCraft: Remastered's own formats brought back to 1.17's files,
  * on synthetic inputs with the results of the Python twin (tools/research/scdata/casc/rebuild.py) beside them
  * (tests/fixtures/kpf/scr/, committed): each function gives rebuild.py's bytes. Over a real install `kp_convert
  * digests` checks every rebuild kp_res makes against tools/research/scr_digests.py's. */
@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include "kp_scr.h"
-#include "../../native/kp_core/src/core/kp_kpf.h"
+#include "../../src/kp_core/game/kp_kpf.h"
 
 #define DIR "tests/fixtures/kpf/scr/"
 
