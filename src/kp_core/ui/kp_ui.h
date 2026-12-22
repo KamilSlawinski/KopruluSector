@@ -497,6 +497,15 @@ typedef struct {
 	int32_t target_x, target_y;       /* the trigger's target for the original's 640 x 400 view */
 	int16_t saved[3][2];              /* 0x526550: the screen positions of F2..F4 */
 	int32_t middle_x, middle_y;       /* 0x667294, 0x667298: the middle button's drag anchor */
+	int64_t follow;                   /* ours: the first unit of those the view follows (kp_ui_follow_start), 0 none */
+	int64_t follow_refs[KP_UI_SLOTS]; /* their references (kp_unit_ref), 0 for one gone: another may take its place */
+	int32_t follow_at[KP_UI_SLOTS][2]; /* they at the last step seen */
+	double follow_x, follow_y;        /* the map point at the view's centre */
+	double follow_ahead_x, follow_ahead_y; /* where they go or fire, smoothed: a direction, up to 1 long */
+	double follow_speed_x, follow_speed_y; /* their way a step, smoothed */
+	double follow_glide_x, follow_glide_y; /* the view's last step, which runs out when they stand */
+	int follow_still;                 /* the steps they have stood */
+	int64_t follow_frame;             /* that step (KP_FRAME) */
 } KpUiScroll;
 typedef struct {
 	KpUiProc proc[KP_UI_EVENT_TYPES]; /* 0x665df0 */
@@ -2677,6 +2686,25 @@ int kp_ui_fatal_shown(const KpUi *ui);
 void kp_ui_set_textbox_prompt(KpUi *ui, const uint8_t *text);
 /* CenterScreenOnUnit 0x422b10: the unit's tile at the view's centre (nothing for a unit without a sprite). */
 void kp_ui_centre_on_unit(KpUi *ui, int64_t unit);
+/* The view following a unit (ours; ADR 0014 point 3): held on the portrait, the view keeps with the portrait's unit,
+ * whatever is selected then, until the portrait is clicked again, two fingers drag the view (the host's
+ * kp_ui_follow_stop), the unit dies or the player loses sight of another's; aboard a transport or a bunker it is where
+ * that is. kp_ui_portrait_unit: the shown unit when it is one of the selected (a transmission's speaker may not be),
+ * else 0. kp_ui_follow_start: 0 without one, the following as it was. It begins centred. kp_ui_follow_step then moves
+ * the view with the game's steps: it looks ahead of the unit, the way it moves or toward the enemy it attacks (only the
+ * player's own units' targets: another's would tell what the player cannot know), eases there, lets the unit stray a
+ * little without moving and stays where it is when the unit stops; to the pixel, not the original's 8-pixel grid. A
+ * trigger's camera pan goes first. 1 while the view follows. With several units selected it follows them all as one:
+ * the middle of those within half a view of the one most among them (a straggler does not pull the view away), their
+ * mean way and the mean direction of their fights. */
+int64_t kp_ui_portrait_unit(const KpUi *ui);
+/* A click on the portrait: the following ends, else the view centres on its unit (CenterScreenOnUnit 0x422b10). */
+void kp_ui_portrait_click(KpUi *ui);
+int kp_ui_follow_start(KpUi *ui);
+void kp_ui_follow_stop(KpUi *ui);
+int kp_ui_follow_step(KpUi *ui);
+/* Whether the local player sees the unit (PickUnitAtPoint 0x4bcd00's test). */
+int kp_ui_unit_visible(KpUi *ui, int64_t unit);
 /* The game's first view: on the local player's start location (0x46a280, InitScreenPosition 0x445810); the camera
  * moves (kp_ui take_camera). */
 void kp_ui_start_screen(KpUi *ui);

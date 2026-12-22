@@ -349,6 +349,8 @@ static int visible(KpGame *g, int64_t n, int pick)
 	}
 }
 
+int kp_ui_unit_visible(KpUi *ui, int64_t unit) { return visible(ui->game, unit, 1); }
+
 /* GetSpriteClickableBounds 0x4160e0 with IsPointInSpriteBounds 0x416980. */
 static int in_sprite_bounds(KpImages *w, int32_t s, int32_t x, int32_t y)
 {

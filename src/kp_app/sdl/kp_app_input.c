@@ -321,6 +321,14 @@ static void touch_pan(void *ud, int32_t dx, int32_t dy)
 	kp_flow_clamp_camera(&a->flow);
 }
 
+/* The fingers take the view from the unit it follows; a pinch leaves it there. */
+static void touch_drag(void *ud)
+{
+	KpApp *a = (KpApp *)ud;
+	if (kp_flow_glue_active(&a->flow) || !console_on(a)) return;
+	kp_ui_follow_stop(a->flow.view.ui);
+}
+
 static void touch_zoom(void *ud, double factor, double x, double y)
 {
 	KpApp *a = (KpApp *)ud;
@@ -364,6 +372,7 @@ void kp_input_init(KpApp *a)
 	host.cancel = touch_cancel;
 	host.aim = touch_aim;
 	host.pan = touch_pan;
+	host.drag = touch_drag;
 	host.zoom = touch_zoom;
 	host.button = touch_button;
 	host.list = touch_list;

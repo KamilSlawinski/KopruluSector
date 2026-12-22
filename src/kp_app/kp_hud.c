@@ -391,6 +391,7 @@ static void pad_open(KpHud *h, int open)
 }
 
 static int ping_at(const KpHud *h, int32_t lx, int32_t ly, int32_t *map_x, int32_t *map_y);
+static int portrait_at(const KpHud *h, int32_t lx, int32_t ly);
 
 /* The pad's Shift spent: a click with it on for the next click that queued a command (an order, a selection's change) turns it off, so
  * that it is the next click's Shift only (the Fold7: left on, it made the later taps and boxes add to the selection). */
@@ -426,9 +427,10 @@ void kp_hud_pad_button(KpHud *h, int moment, int32_t lx, int32_t ly)
 		return;
 	case KP_TOUCH_BUTTON_TAP:
 		pad_lit(h, -1);
-		if (b < 0 && pressed < 0) { /* a ping's: the view centred on its event (the Space's for the fingers) */
+		if (b < 0 && pressed < 0) { /* the portrait's click, or a ping's: the view centred on its event (the Space's for the fingers) */
 			int32_t mx, my;
 			if (ping_at(h, lx, ly, &mx, &my)) kp_ui_set_screen_position(ui, mx - ui->view_w / 2, my - ui->view_h / 2);
+			else if (portrait_at(h, lx, ly)) kp_ui_portrait_click(ui);
 			return;
 		}
 		if (b < 0 || b != pressed) return; /* let go off the button pressed */
@@ -452,6 +454,7 @@ void kp_hud_pad_button(KpHud *h, int moment, int32_t lx, int32_t ly)
 			pad_shift(h, KP_UI_PAD_SHIFT_LOCKED);
 			return;
 		}
+		if (b < 0 && pressed < 0 && portrait_at(h, lx, ly)) (void)kp_ui_follow_start(ui); /* the view follows its unit */
 		if (pressed < 0 || pressed >= KP_UI_PAD_SHIFT || kp_ui_edit_focused(ui)) return;
 		pad_open(h, 0);
 		digit = (uint16_t)('0' + KP_UI_PAD_GROUP(pressed));
@@ -515,6 +518,7 @@ int kp_hud_frame(KpHud *h, int32_t w, int32_t hh, uint32_t now_ms, int steps, in
 		h->scrolled_ms = now_ms;
 		kp_ui_update_scroll(ui, KP_LAYOUT_MIN_W / 2, KP_LAYOUT_MIN_H / 2);
 	}
+	(void)kp_ui_follow_step(ui); /* over the scroll and the fingers' moves since the last frame */
 	/* UpdateGameUi 0x445020's preview at the mouse, then the draw's end of a box with no button down */
 	kp_ui_game_view_update(ui);
 	/* the canvas is composed again only when something on it changed: a repaint, the text lines, the open dialogs, the
@@ -648,12 +652,29 @@ static int ping_at(const KpHud *h, int32_t lx, int32_t ly, int32_t *map_x, int32
 		(int32_t)ceil(KP_HUD_PING_DP * per_dp), map_x, map_y);
 }
 
+/* Whether the logical point is on the portrait of a selected unit (a hold there follows it), or on the portrait, whatever
+ * it shows, while the view follows a unit (a tap ends it). */
+static int portrait_at(const KpHud *h, int32_t lx, int32_t ly)
+{
+	KpUi *ui = h->ui;
+	const KpUiControl *c;
+	int32_t d = ui->portrait.dialog, px, py;
+	if (!h->has_composed || ui->modeless >= 0 || ui->portrait.control < 0
+		|| (kp_ui_portrait_unit(ui) == 0 && ui->input.scroll.follow == 0) || panel_at(ui, h->canvas, lx, ly) != d
+		|| !kp_canvas_place(h->canvas, d, &px, &py)) {
+		return 0;
+	}
+	c = &ui->controls[ui->portrait.control]; /* within its dialog */
+	return lx >= px + c->left && lx <= px + c->right && ly >= py + c->top && ly <= py + c->bottom;
+}
+
 int kp_hud_touch_target(KpHud *h, int32_t lx, int32_t ly, int64_t cam_x, int64_t cam_y)
 {
 	KpUi *ui = h->ui;
 	int32_t mx, my;
 	if (kp_hud_pad_at(h, lx, ly) >= 0) return KP_TOUCH_BUTTON;
 	if (ping_at(h, lx, ly, &mx, &my)) return KP_TOUCH_PANEL_BUTTON; /* a slide is the minimap's drag */
+	if (portrait_at(h, lx, ly)) return KP_TOUCH_BUTTON; /* a slide in a hold is no click, which would end the following */
 	if (h->has_composed && (panel_at(ui, h->canvas, lx, ly) >= 0 || on_console_art(h, lx, ly))) return KP_TOUCH_PANEL;
 	lx = to_view(h, lx);
 	ly = to_view(h, ly);

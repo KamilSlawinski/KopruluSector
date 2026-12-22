@@ -543,6 +543,24 @@ static void draw_portrait(KpUi *ui, KpUiControl *c, int32_t x, int32_t y, const 
 	}
 }
 
+int64_t kp_ui_portrait_unit(const KpUi *ui)
+{
+	int64_t n;
+	int k;
+	if (ui->game == NULL || ui->portrait.control < 0) return 0;
+	n = ui->controls[ui->portrait.control].slot.unit;
+	for (k = 0; n != 0 && k < KP_UI_SLOTS; k++) {
+		if (ui->game->local_selection[k] == n) return n;
+	}
+	return 0;
+}
+
+void kp_ui_portrait_click(KpUi *ui)
+{
+	if (ui->input.scroll.follow != 0) kp_ui_follow_stop(ui);
+	else if (ui->portrait.control >= 0) kp_ui_centre_on_unit(ui, ui->controls[ui->portrait.control].slot.unit);
+}
+
 /* PortraitControlInteract 0x4a6d30. */
 static int portrait_control_interact(KpUi *ui, KpUiControl *c, KpUiEvent *e)
 {
@@ -564,7 +582,7 @@ static int portrait_control_interact(KpUi *ui, KpUiControl *c, KpUiEvent *e)
 		ui->portrait.control = -1;
 	}
 	if (e->type == KP_UI_USER && e->code == KP_UI_CLOSE && c->slot.unit != 0) {
-		kp_ui_centre_on_unit(ui, c->slot.unit); /* user code 2, a click with a speaker: CenterScreenOnUnit 0x422b10 */
+		kp_ui_portrait_click(ui); /* user code 2, a click with a speaker: CenterScreenOnUnit 0x422b10 */
 	}
 	return kp_ui_type_interact(c->type)(ui, c, e);
 }
@@ -640,6 +658,7 @@ int kp_ui_portrait_create(KpUi *ui)
 	KpUiPortrait *p = &ui->portrait;
 	int32_t d;
 	p->control = -1;
+	kp_ui_follow_stop(ui);
 	p->talking = 0;
 	p->trigger = 0;
 	p->camera_x = kp_scalar(ui->game, KP_SCREEN_X) == KP_NIL ? 0 : kp_scalar(ui->game, KP_SCREEN_X) * 32; /* 0x543218 */
@@ -759,6 +778,7 @@ void kp_ui_game_loaded(KpUi *ui)
 	kp_ui_cursor_modes_ended(ui, 1);
 	kp_ui_portrait_trigger_stop(ui);
 	ui->input.scroll.pan = 0;
+	kp_ui_follow_stop(ui); /* the game before's unit */
 	ui->input.scroll.pan_release = 0;
 	ui->portrait.release = 0;
 	ui->input.scroll.release = 0;

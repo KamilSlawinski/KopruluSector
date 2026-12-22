@@ -2336,6 +2336,7 @@ static void touch_button(void *ud, int moment, int32_t x, int32_t y)
 	size_t size = 0;
 	kp_hud_pad_button(&t->H->hud, moment, x, y);
 	t->commands += kp_t_ui_take_commands(t->H->ui, t->commands ? NULL : t->first, t->commands ? NULL : &size);
+	t->moved |= kp_hud_take_camera(t->H->ui, &t->cx, &t->cy);
 }
 
 static int selected_count(const KpGame *g)
@@ -2954,6 +2955,197 @@ static void touch_pad_second_tap_centres_the_group(KpT *T)
 	}
 }
 
+/* n game steps of the sprite s by (dx, dy) each, with their frames; the last frame. */
+static Frame follow_walk(Hud *H, int32_t s, int n, int32_t dx, int32_t dy, Frame f)
+{
+	int k;
+	for (k = 0; k < n; k++) {
+		H->g->w->spr.x[s] += dx;
+		H->g->w->spr.y[s] += dy;
+		kp_scalar_set(H->g, KP_FRAME, kp_scalar(H->g, KP_FRAME) + 1);
+		f = frame(H, 1280, 720, 2700, 0, NO_CURSOR, CAMERA(f.x, f.y));
+	}
+	return f;
+}
+
+/* A hold on the portrait has the view follow its unit, over the fingers' pans and at any zoom, looking ahead of it, and
+ * whatever is selected then; the portrait's tap ends it, and the unit's end; a tap without it centres the view once. */
+static void touch_portrait_hold_follows(KpT *T)
+{
+	Hud *H;
+	KpUi *ui;
+	KpGame *g;
+	const KpUiControl *c;
+	KpTouch touch;
+	KpTouchHost host;
+	TouchHost th;
+	Frame f;
+	int64_t a, b, x, one[2];
+	int32_t px = 0, py = 0, lx, ly, s;
+	uint32_t now = 1100;
+	if (!ready(T, "test_hud.touch_portrait_hold_follows", TERRAN01)) return;
+	H = with_hud(T, terran01(T), 1280, 720);
+	ui = H->ui;
+	g = H->g;
+	a = own_unit(g, 1, MARINE, 0);
+	b = own_unit(g, 1, MARINE, 1);
+	frame(H, 1280, 720, 1000, 0, NO_CURSOR, CAMERA(0, 0));
+	kp_t_ok(T, kp_canvas_place(H->hud.canvas, ui->portrait.dialog, &px, &py), "the portrait placed");
+	c = &ui->controls[ui->portrait.control];
+	lx = px + (c->left + c->right) / 2;
+	ly = py + (c->top + c->bottom) / 2;
+	kp_t_eq(T, kp_hud_touch_target(&H->hud, lx, ly, 0, 0), KP_TOUCH_PANEL, "no unit: the panel's");
+	one[0] = a;
+	one[1] = b;
+	kp_ui_select_units(ui, one, 1, 1);
+	frame(H, 1280, 720, 1050, 1, NO_CURSOR, CAMERA(0, 0));
+	kp_t_eq(T, kp_ui_portrait_unit(ui), a, "the Marine's portrait");
+	/* the Marine in the middle of the map, so that no edge holds the view */
+	s = kp_unit_sprite(g, a);
+	g->w->spr.x[s] = (int32_t)(g->map_w_px / 2 - 300);
+	g->w->spr.y[s] = (int32_t)(g->map_h_px / 2 + 5);
+	memset(&th, 0, sizeof th);
+	th.H = H;
+	memset(&host, 0, sizeof host);
+	host.ud = &th;
+	host.target = touch_target;
+	host.mouse = touch_mouse;
+	host.cancel = touch_cancel;
+	host.button = touch_button;
+	kp_touch_init(&touch, &host);
+	tap_at(&touch, lx, ly, now);
+	kp_t_ok(T, ui->input.scroll.follow == 0 && th.moved, "a tap centres once");
+	kp_touch_event(&touch, KP_TOUCH_DOWN, 1, lx, ly, 2000);
+	kp_touch_frame(&touch, 2000 + KP_TOUCH_LONG_MS);
+	kp_t_eq(T, ui->input.scroll.follow, a, "the hold follows it");
+	kp_touch_event(&touch, KP_TOUCH_MOVE, 1, lx + 14, ly, 2500);
+	kp_touch_event(&touch, KP_TOUCH_UP, 1, lx + 14, ly, 2600);
+	kp_t_eq(T, ui->input.scroll.follow, a, "a finger that slid in the hold does not end it");
+	g->u.order_unit[a] = 0;
+	f = frame(H, 1280, 720, 2700, 0, NO_CURSOR, CAMERA(300, 0)); /* wherever it was moved to */
+	kp_t_ok(T, f.moved && f.x == g->w->spr.x[s] - 640 && f.y == g->w->spr.y[s] - 320, "it begins centred: %d,%d",
+		(int)(f.x - g->w->spr.x[s]), (int)(f.y - g->w->spr.y[s]));
+	f = follow_walk(H, s, 5, 3, 0, f);
+	f = follow_walk(H, s, 5, -3, 0, f);
+	kp_t_ok(T, f.x >= g->w->spr.x[s] - 644 && f.x <= g->w->spr.x[s] - 636, "a few steps aside hardly move the view: %d",
+		(int)(f.x + 640 - g->w->spr.x[s]));
+	f = follow_walk(H, s, 90, 4, 0, f);
+	kp_t_ok(T, g->w->spr.x[s] - f.x < 640 - 200 && g->w->spr.x[s] - f.x > 200, "it looks ahead of a walk: the Marine at %d",
+		(int)(g->w->spr.x[s] - f.x));
+	x = f.x;
+	f = follow_walk(H, s, 40, 0, 0, f);
+	kp_t_ok(T, f.x >= x && f.x - x < 40, "it glides to a stop with the unit: %d", (int)(f.x - x));
+	x = f.x;
+	f = follow_walk(H, s, 160, 0, 0, f);
+	kp_t_eq(T, f.x, x, "and stays there, with no way back to centre it");
+	{ /* an enemy to its left at a Marine's range and beyond */
+		int32_t t = kp_unit_sprite(g, b);
+		int64_t p, owner = g->u.owner[b];
+		for (p = 0; p < 8 && (p == g->local_player || kp_alliance(g, g->local_player, p) != 0); p++) {}
+		kp_t_ok(T, p < 8, "an enemy player");
+		g->u.owner[b] = p;
+		g->w->spr.x[t] = g->w->spr.x[s] - 150;
+		g->w->spr.y[t] = g->w->spr.y[s];
+		g->u.order_unit[a] = b;
+		f = follow_walk(H, s, 160, 0, 0, f);
+		kp_t_ok(T, g->w->spr.x[s] - f.x > 640 + 200, "toward the enemy it attacks: %d", (int)(g->w->spr.x[s] - f.x));
+		x = f.x;
+		g->w->spr.y[t] += 50;
+		f = follow_walk(H, s, 60, 0, 0, f);
+		kp_t_ok(T, f.x == x, "a next target near the last does not move it: %d", (int)(f.x - x));
+		g->u.order_unit[a] = 0;
+		f = follow_walk(H, s, 160, 0, 0, f);
+		kp_t_ok(T, f.x == x, "nor does the fight's end: %d", (int)(f.x - x));
+		g->u.owner[b] = owner;
+	}
+	x = f.x;
+	f = frame(H, 1280, 720, 2800, 0, NO_CURSOR, CAMERA(0, 0));
+	kp_t_eq(T, f.x, x, "no step (a pause), no move");
+	g->w->spr.x[s] = (int32_t)(g->map_w_px / 2 - 300);
+	f = follow_walk(H, s, 1, 0, 0, f);
+	kp_t_eq(T, f.x, g->w->spr.x[s] - 640, "a jump is followed at once");
+	th.cx = f.x;
+	th.cy = f.y;
+	(void)kp_hud_zoom_by(&H->hud, 2, 100, 100, 1280, 720, g->map_w_px, g->map_h_px, &th.cx, &th.cy);
+	f = frame(H, 1280, 720, 2900, 0, NO_CURSOR, CAMERA(th.cx, th.cy));
+	kp_t_ok(T, f.x == g->w->spr.x[s] - 320 && f.y == g->w->spr.y[s] - 160, "and zoomed in");
+	g->w->spr.x[s] = 5;
+	f = follow_walk(H, s, 1, 0, 0, f);
+	kp_t_eq(T, f.x, 0, "within the map");
+	tap_at(&touch, lx, ly, 3000);
+	kp_t_eq(T, ui->input.scroll.follow, 0, "the portrait's tap ends it");
+	f = frame(H, 1280, 720, 3100, 0, NO_CURSOR, CAMERA(200, 200));
+	kp_t_ok(T, f.x == 200 && f.y == 200, "the view is free");
+	g->w->spr.x[s] = (int32_t)(g->map_w_px / 2);
+	hold_at(&touch, lx, ly, 4000);
+	kp_t_eq(T, ui->input.scroll.follow, a, "again");
+	kp_ui_select_units(ui, one + 1, 1, 1);
+	f = frame(H, 1280, 720, 4700, 1, NO_CURSOR, CAMERA(200, 200));
+	kp_t_ok(T, ui->input.scroll.follow == a && f.x == g->w->spr.x[s] - 320, "another unit selected: still the first one's");
+	kp_ui_select_units(ui, NULL, 0, 1);
+	frame(H, 1280, 720, 4800, 1, NO_CURSOR, CAMERA(200, 200));
+	kp_t_eq(T, ui->input.scroll.follow, a, "none selected");
+	kp_t_eq(T, kp_hud_touch_target(&H->hud, lx, ly, 0, 0), KP_TOUCH_BUTTON, "the portrait still ends it");
+	tap_at(&touch, lx, ly, 5000);
+	kp_t_eq(T, ui->input.scroll.follow, 0, "with a tap");
+	kp_ui_select_units(ui, one, 1, 1);
+	frame(H, 1280, 720, 5200, 1, NO_CURSOR, CAMERA(200, 200));
+	hold_at(&touch, lx, ly, 6000);
+	kp_ui_select_units(ui, one + 1, 1, 1);
+	frame(H, 1280, 720, 6700, 1, NO_CURSOR, CAMERA(200, 200));
+	hold_at(&touch, lx, ly, 7000);
+	kp_t_eq(T, ui->input.scroll.follow, b, "a hold on another's portrait goes over to it");
+	{ /* aboard: where its transport is; dead: no more */
+		int64_t status = g->u.status[b], connected = g->u.connected[b];
+		g->u.status[b] = status | 0x40;
+		g->u.connected[b] = a;
+		g->w->spr.x[kp_unit_sprite(g, b)] = 40;
+		f = follow_walk(H, s, 1, 0, 0, f);
+		kp_t_eq(T, f.x, g->w->spr.x[s] - 320, "aboard another");
+		g->u.status[b] = status;
+		g->u.connected[b] = connected;
+	}
+	{ /* a group: its middle, without the one far away; one gone leaves the view where it is */
+		int32_t t = kp_unit_sprite(g, b);
+		g->w->spr.x[s] = (int32_t)(g->map_w_px / 2 - 100);
+		g->w->spr.x[t] = (int32_t)(g->map_w_px / 2 + 100);
+		g->w->spr.y[t] = g->w->spr.y[s];
+		kp_ui_select_units(ui, one, 2, 1);
+		frame(H, 1280, 720, 7650, 1, NO_CURSOR, CAMERA(200, 200));
+		hold_at(&touch, lx, ly, 8000);
+		f = follow_walk(H, s, 1, 0, 0, f);
+		kp_t_eq(T, f.x, g->map_w_px / 2 - 320, "the group's middle");
+		for (x = 0; x < 90; x++) {
+			g->w->spr.x[t] -= 3;
+			f = follow_walk(H, s, 1, -3, 0, f);
+		}
+		kp_t_ok(T, (g->w->spr.x[s] + g->w->spr.x[t]) / 2 - f.x > 320 + 50, "ahead of its walk: %d",
+			(int)((g->w->spr.x[s] + g->w->spr.x[t]) / 2 - f.x));
+		f = follow_walk(H, s, 60, 0, 0, f);
+		x = f.x;
+		one[0] = ui->input.scroll.follow == a ? b : a; /* the other one, not the portrait's */
+		g->u.uniqueness[one[0]]++;
+		f = follow_walk(H, s, 60, 0, 0, f);
+		kp_t_ok(T, f.x == x && ui->input.scroll.follow != 0 && ui->input.scroll.follow != one[0], "one gone: the other's");
+		g->u.uniqueness[one[0]]--;
+		one[0] = a;
+		g->w->spr.x[t] = g->w->spr.x[s] + 700;
+		kp_ui_select_units(ui, one, 2, 1);
+		frame(H, 1280, 720, 8700, 1, NO_CURSOR, CAMERA(200, 200));
+		hold_at(&touch, lx, ly, 9000);
+		f = follow_walk(H, s, 1, 0, 0, f);
+		x = f.x + 320;
+		kp_t_ok(T, x == g->w->spr.x[s] || x == g->w->spr.x[t], "two far apart: the portrait's, not the ground between: %d", (int)x);
+		kp_ui_select_units(ui, one + 1, 1, 1);
+		frame(H, 1280, 720, 9700, 1, NO_CURSOR, CAMERA(200, 200));
+		hold_at(&touch, lx, ly, 10000);
+		kp_t_eq(T, ui->input.scroll.follow, b, "one again");
+	}
+	g->u.uniqueness[b]++;
+	f = frame(H, 1280, 720, 10800, 0, NO_CURSOR, CAMERA(200, 200));
+	kp_t_ok(T, ui->input.scroll.follow == 0 && f.x == 200, "the unit gone ends it");
+}
+
 /* A tap near a minimap ping centres the view on its event (the Space's last event for the fingers; ours), a touch away
  * from it is the minimap's. */
 static void touch_ping_centres_its_event(KpT *T)
@@ -3175,6 +3367,7 @@ static void touch_portrait_centres_the_view(KpT *T)
 	host.target = touch_target;
 	host.mouse = touch_mouse;
 	host.cancel = touch_cancel;
+	host.button = touch_button;
 	kp_touch_init(&touch, &host);
 	tap_at(&touch, g->u.x[a] - cx, g->u.y[a] - cy, 1500);
 	frame(H, 1280, 720, 1600, 1, NO_CURSOR, CAMERA(cx, cy));
@@ -3190,7 +3383,7 @@ static void touch_portrait_centres_the_view(KpT *T)
 	kp_t_ok(T, kp_canvas_place(H->hud.canvas, dialog, &px, &py), "the portrait's dialog placed");
 	x = px + (c->left + c->right) / 2; /* a control's rectangle is its dialog's */
 	y = py + (c->top + c->bottom) / 2;
-	kp_t_eq(T, kp_hud_touch_target(&H->hud, x, y, th.cx, th.cy), KP_TOUCH_PANEL, "the portrait a panel's");
+	kp_t_eq(T, kp_hud_touch_target(&H->hud, x, y, th.cx, th.cy), KP_TOUCH_BUTTON, "the portrait a button: its hold follows the unit");
 	tap_at(&touch, x, y, 2000);
 	kp_t_ok(T, th.moved, "the tap moved the view");
 	kp_t_ok(T, g->u.x[a] >= th.cx && g->u.x[a] < th.cx + 1280 && g->u.y[a] >= th.cy && g->u.y[a] < th.cy + 640,
@@ -6688,6 +6881,7 @@ static const KpTest TESTS[] = {
 	{ "touch_pad_shift_lasts_one_click", touch_pad_shift_lasts_one_click, 0 },
 	{ "touch_pad_second_tap_centres_the_group", touch_pad_second_tap_centres_the_group, 0 },
 	{ "touch_ping_centres_its_event", touch_ping_centres_its_event, 0 },
+	{ "touch_portrait_hold_follows", touch_portrait_hold_follows, 0 },
 	{ "touch_pad_stays_out_of_the_way", touch_pad_stays_out_of_the_way, 0 },
 	{ "touch_minimap_moves_the_view", touch_minimap_moves_the_view, 0 },
 	{ "touch_portrait_centres_the_view", touch_portrait_centres_the_view, 0 },

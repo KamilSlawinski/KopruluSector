@@ -19,6 +19,7 @@ typedef struct {
 	int moments[LOG], moment_count;
 	int32_t pan_x, pan_y;
 	double zoom;
+	int drags; /* two fingers' drags told */
 	int ghost_x, ghost_y; /* a placement's preview: 64 x 64 pixels at the last move's point */
 	int anchor_waiting, anchor_x, anchor_y; /* a preview the interface put by itself, taken once */
 	int anchors;                            /* the times the layer asked */
@@ -92,6 +93,8 @@ static void pan(void *ud, int32_t dx, int32_t dy)
 	h->pan_y += dy;
 }
 
+static void host_drag(void *ud) { ((Host *)ud)->drags++; }
+
 static void zoom(void *ud, double factor, double x, double y)
 {
 	(void)x;
@@ -141,6 +144,7 @@ static void start(KpTouch *t, Host *h, int kind)
 	host.cancel = cancel;
 	host.aim = aim;
 	host.pan = pan;
+	host.drag = host_drag;
 	host.zoom = zoom;
 	host.button = button;
 	host.list = list;
@@ -325,6 +329,7 @@ static void pan_does_not_zoom(KpT *T)
 	two_to(&t, 300, 600, 1080);
 	kp_t_ok(T, h.zoom == 1, "a pan stays one: %f", h.zoom);
 	kp_t_eq(T, h.pan_x, 300, "and goes on");
+	kp_t_eq(T, h.drags, 1, "told once");
 	kp_touch_event(&t, KP_TOUCH_UP, 1, 300, 100, 1100);
 	kp_touch_event(&t, KP_TOUCH_UP, 2, 600, 100, 1110);
 	kp_touch_event(&t, KP_TOUCH_DOWN, 1, 100, 100, 2000);
@@ -337,6 +342,7 @@ static void pan_does_not_zoom(KpT *T)
 	kp_t_ok(T, fabs(h.zoom - 1.5) < 1e-9, "and zooms by the spread: %f", h.zoom);
 	two_to(&t, 100, 232, 2080);
 	kp_t_ok(T, fabs(h.zoom - 1) < 1e-9, "and back: %f", h.zoom);
+	kp_t_eq(T, h.drags, 1, "a pinch is no drag");
 }
 
 /* The first tap's order goes at once; a quick second one on the open ground beside it is Attack and a click. */

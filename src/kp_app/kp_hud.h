@@ -127,8 +127,8 @@ enum { KP_HUD_POINTER_NONE, KP_HUD_POINTER_AIM, KP_HUD_POINTER_MOUSE };
 int kp_hud_frame(KpHud *h, int32_t w, int32_t hh, uint32_t now_ms, int steps, int cursor, int32_t cx, int32_t cy,
 	int64_t *cam_x, int64_t *cam_y, int *moved, int *released);
 /* What a touch at the logical point does with the view at (cam_x, cam_y), as kp_touch.h's KP_TOUCH_*: a button of the
- * touch pad's, a ping on the minimap (a panel's button: a slide is the minimap's drag), a panel's or the console art's, else kp_ui_touch_target's answer for the game
- * view. */
+ * touch pad's, a ping on the minimap (a panel's button: a slide is the minimap's drag), a selected unit's
+ * portrait (a button), a panel's or the console art's, else kp_ui_touch_target's answer for the game view. */
 int kp_hud_touch_target(KpHud *h, int32_t lx, int32_t ly, int64_t cam_x, int64_t cam_y);
 /* kp_ui_double_order at the logical point with the view at (cam_x, cam_y): kp_touch.h's attack. */
 int kp_hud_touch_attack(KpHud *h, int arm, int32_t lx, int32_t ly, int64_t cam_x, int64_t cam_y);
@@ -152,7 +152,8 @@ int kp_hud_pad_point(const KpHud *h, int button, int32_t *lx, int32_t *ly);
  * long press at once; a group does nothing while a text box has the focus (its digit would be typed). Shift's tap turns
  * it on for the next click that queues a command or off, its long press locks it on until a tap (the clicks' Shift:
  * orders queued, the selection added to); the toggle's tap opens or folds the groups. A tap on a minimap ping (no pad
- * button) centres the view on the ping's event. */
+ * button) centres the view on the ping's event; one on the portrait is its click, a long press there has the view
+ * follow its unit (kp_ui_follow_start). */
 void kp_hud_pad_button(KpHud *h, int moment, int32_t lx, int32_t ly);
 /* The window's key bytes cleared (the focus lost or back, kp_ui_set_active): the pad's Shift goes off with them. */
 void kp_hud_keys_cleared(KpHud *h);

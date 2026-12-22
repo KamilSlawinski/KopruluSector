@@ -1,5 +1,31 @@
 # Koprulu Sector
 
+## iPad
+
+The app supports the iPad and uses its full screen. During a game, you see a larger part of the map:
+
+- One pixel of the original game uses one iPad point (2 × 2 screen pixels).
+- For example, a 13-inch iPad (2752 × 2064 screen pixels) shows a game area of 1376 × 1032 pixels. Without this change,
+  the area is 688 × 516 pixels. The original game shows 640 × 480 pixels.
+- The menus and the movies keep their original layout and fill the screen.
+
+| To do this | Do this |
+|---|---|
+| Attack-move | Tap the ground two times. |
+| Cast Psi Storm | Select High Templars. Then tap the target two times. |
+| Select a control group | Hold a unit of the group. |
+| Zoom in or zoom out | Pinch with two fingers. |
+| Move the map | Drag with two fingers. |
+| Start the tracking camera | Select a unit or a group. Then hold the portrait. |
+| Stop the tracking camera | Tap the portrait, or drag the map with two fingers. |
+
+**Tracking camera:** The camera moves with the selected unit, or with the center of the selected group. It shows more of
+the map in the direction of movement or attack. When the units stop, the camera also stops. You can then select other
+units and give them orders, and the camera stays with the first units. To track different units, select them and hold the
+portrait again.
+
+## About the project
+
 A from-scratch reimplementation of **StarCraft + Brood War 1.17** in C over SDL3: the campaigns, games against
 computers and local network play, running natively on today's systems.
 

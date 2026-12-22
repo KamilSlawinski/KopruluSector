@@ -250,6 +250,7 @@ static void two_fingers(KpTouch *t)
 			t->spread += change > 0 ? way : -way; /* the zoom begins here, without a jump by the way that decided */
 		} else if (travel >= way) {
 			t->two_kind = TWO_PAN;
+			if (t->host.drag) t->host.drag(t->host.ud);
 		}
 	}
 	if (t->two_kind != TWO_PINCH || spread <= 0) return;

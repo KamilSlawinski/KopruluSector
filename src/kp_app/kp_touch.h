@@ -18,7 +18,7 @@
  *   game view, a building's placement             the preview follows the finger and stays where it is lifted; a tap
  *                                                 on it places the building (a click there), a tap elsewhere moves it
  *                                                 there, a drag on it moves it along
- *   a host button (the touch pad's)               pressed at the touch, a tap at the lift, held: a long press
+ *   a host button (the touch pad's, the portrait) pressed at the touch, a tap at the lift, held: a long press
  *   a panel's host button (a minimap's ping)      as a host button, but a slide past the slop is the panel's press
  *                                                 and drag from the touch
  *   two fingers                                   the view pans with their middle and zooms with their spread; the
@@ -77,6 +77,8 @@ typedef struct {
 	void (*aim)(void *ud, int shown, int32_t x, int32_t y);
 	/* the view's content moves by (dx, dy) logical pixels (the fingers' way) */
 	void (*pan)(void *ud, int32_t dx, int32_t dy);
+	/* two fingers turned out to drag the view, not to pinch it: once a gesture (NULL: nothing to tell) */
+	void (*drag)(void *ud);
 	/* the view zooms by factor around the logical point (NULL: no zoom) */
 	void (*zoom)(void *ud, double factor, double x, double y);
 	/* a host button's moment (KP_TOUCH_BUTTON_*) at the logical point (NULL: no buttons) */

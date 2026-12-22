@@ -5,6 +5,7 @@
  * move are the renderer's. */
 #include "kp_ui.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "kp_game.h"
@@ -223,6 +224,265 @@ static int pan_remainder(KpUi *ui)
 		if (n != 0 && n < SPEEDS[PAN_SPEED][1]) moved |= scroll_by(ui, at[k], max[k], d[k] < 0 ? -1 : 1, n);
 	}
 	return moved;
+}
+
+/* The following's look ahead (ours): shares of the view, and the shares of the rest of the way that the smoothings go a
+ * game step. It looks ahead slowly, so that a sidestep hardly moves the view. A unit that stands without a fight leaves the
+ * view where it is: a view that goes back to centre it after every action never rests. */
+#define AHEAD_W 0.3            /* the view's centre this far ahead of a unit under way */
+#define AHEAD_H 0.25           /* less: the console covers the view's foot */
+#define FOLLOW_SLACK 0.05      /* of the view's width: the view rests while the point it wants is this near */
+#define FOLLOW_RATE 0.15
+#define AHEAD_RATE 0.04
+#define BACK_RATE 0.12
+#define SPEED_RATE 0.25
+#define STILL 0.35             /* pixels a step: slower stands (one of a group still on its way, the others there) */
+#define STAND_STEPS 4          /* a walk's own pauses are shorter: from here the unit stands */
+#define SPEED_UP 1.0           /* pixels a step the view's step grows by at most: no jolt out of a rest */
+#define GLIDE_RATE 0.8         /* the view's last step goes on by this much each step, to a stop */
+#define REST 0.25              /* pixels a step: slower is at rest */
+#define REST_SLACK 2.5         /* slacks from which a view at rest moves for a standing unit's fight (its next target) */
+#define FULL_SPEED 2.0         /* pixels a step from which a unit is under way: slower looks less far ahead */
+#define FIGHT_FULL 128.0       /* an enemy nearer than this: less far ahead (a melee turns about) */
+#define FIGHT_REACH 448.0      /* an enemy farther than this (a Siege Tank's range and some): the unit's way decides */
+#define JUMP 64.0              /* pixels a step no unit goes: a recall, a nydus canal */
+#define STATUS_IN_TRANSPORT 0x40
+#define MAX_CATCH_UP 48        /* the steps one frame makes up for */
+
+int kp_ui_follow_start(KpUi *ui)
+{
+	KpUiScroll *s = sc(ui);
+	int64_t unit = kp_ui_portrait_unit(ui);
+	int k, count = 1;
+	if (unit == 0) return 0;
+	memset(s->follow_refs, 0, sizeof s->follow_refs);
+	s->follow = unit;
+	s->follow_refs[0] = kp_unit_ref(ui->game, unit);
+	for (k = 0; k < KP_UI_SLOTS && count < KP_UI_SLOTS; k++) {
+		int64_t n = ui->game->local_selection[k];
+		if (n != 0 && n != unit) s->follow_refs[count++] = kp_unit_ref(ui->game, n);
+	}
+	s->follow_frame = KP_NIL; /* centred by the first step */
+	return kp_ui_follow_step(ui);
+}
+
+void kp_ui_follow_stop(KpUi *ui) { sc(ui)->follow = 0; }
+
+/* The followed units the view goes by, at a step. */
+typedef struct {
+	int count;
+	int slot[KP_UI_SLOTS];           /* of follow_refs */
+	int64_t unit[KP_UI_SLOTS];
+	int32_t x[KP_UI_SLOTS], y[KP_UI_SLOTS];
+} Followed;
+
+/* The sprite the view follows for a unit: its own, or that of what carries one of the player's own; KP_NONE when it is
+ * dead or another player's gone from sight (or aboard). */
+static int32_t follow_sprite(KpUi *ui, int64_t ref, int64_t *unit)
+{
+	KpGame *g = ui->game;
+	int64_t n = kp_unit_from_ref(g, ref);
+	int aboard;
+	*unit = n;
+	if (n == 0) return KP_NONE;
+	aboard = (kp_unit_get_status(g, n) & STATUS_IN_TRANSPORT) != 0 && g->u.connected[n] != 0;
+	if (g->u.owner[n] != g->local_player && (aboard || !kp_ui_unit_visible(ui, n))) return KP_NONE;
+	return kp_unit_sprite(g, aboard ? g->u.connected[n] : n);
+}
+
+/* The followed units still there; one gone is forgotten. */
+static void follow_gather(KpUi *ui, Followed *f)
+{
+	KpUiScroll *s = sc(ui);
+	int k;
+	f->count = 0;
+	for (k = 0; ui->game != NULL && k < KP_UI_SLOTS; k++) {
+		int32_t sprite = s->follow_refs[k] ? follow_sprite(ui, s->follow_refs[k], &f->unit[f->count]) : KP_NONE;
+		if (sprite == KP_NONE) {
+			s->follow_refs[k] = 0;
+			continue;
+		}
+		f->slot[f->count] = k;
+		f->x[f->count] = (int16_t)ui->game->w->spr.x[sprite];
+		f->y[f->count++] = (int16_t)ui->game->w->spr.y[sprite];
+	}
+}
+
+/* Those within half a view of the one nearest to all the others (the first of equals), left in f. */
+static void follow_cluster(const KpUi *ui, Followed *f)
+{
+	double least = -1, near = ui->view_w / 2;
+	int k, j, at = 0, count = 0;
+	int32_t x, y;
+	for (k = 0; k < f->count; k++) {
+		double sum = 0;
+		for (j = 0; j < f->count; j++) sum += hypot(f->x[j] - f->x[k], f->y[j] - f->y[k]);
+		if (least < 0 || sum < least) {
+			least = sum;
+			at = k;
+		}
+	}
+	if (f->count == 0) return;
+	x = f->x[at];
+	y = f->y[at];
+	for (k = 0; k < f->count; k++) {
+		if (hypot(f->x[k] - x, f->y[k] - y) > near) continue;
+		f->slot[count] = f->slot[k];
+		f->unit[count] = f->unit[k];
+		f->x[count] = f->x[k];
+		f->y[count++] = f->y[k];
+	}
+	f->count = count;
+}
+
+/* The enemy one of the player's own followed units attacks, from it at (x, y), as a direction up to 1 long: 0 without
+ * one near. */
+static int unit_fight(KpGame *g, int64_t n, int32_t x, int32_t y, double *dx, double *dy)
+{
+	int64_t target = g->u.order_unit[n];
+	int32_t sprite;
+	double d;
+	if (g->u.owner[n] != g->local_player || target == 0 || (sprite = kp_unit_sprite(g, target)) == KP_NONE
+		|| !kp_is_enemy(g, n, target)) {
+		return 0;
+	}
+	*dx = (int16_t)g->w->spr.x[sprite] - x;
+	*dy = (int16_t)g->w->spr.y[sprite] - y;
+	d = hypot(*dx, *dy);
+	if (d > FIGHT_REACH) return 0;
+	if (d < FIGHT_FULL) d = FIGHT_FULL;
+	*dx /= d;
+	*dy /= d;
+	return 1;
+}
+
+/* The mean of the units' fights: 0 when fewer than a third of them fight. */
+static int follow_fight(KpUi *ui, const Followed *f, double *dx, double *dy)
+{
+	int k, count = 0;
+	*dx = *dy = 0;
+	for (k = 0; k < f->count; k++) {
+		double x, y;
+		if (!unit_fight(ui->game, f->unit[k], f->x[k], f->y[k], &x, &y)) continue;
+		*dx += x;
+		*dy += y;
+		count++;
+	}
+	if (count == 0 || count * 3 < f->count) return 0;
+	*dx /= count;
+	*dy /= count;
+	return 1;
+}
+
+static double within(double v, double lo, double hi) { return v > hi ? hi : v < lo ? lo : v; }
+
+/* The view's point by its step, within those the view can be centred on: past the map's edge it would take its time to
+ * come back. */
+static void follow_go(KpUi *ui)
+{
+	KpUiScroll *s = sc(ui);
+	double half_w = ui->view_w / 2, half_h = ui->view_h / 2;
+	s->follow_x = within(s->follow_x + s->follow_glide_x, half_w, half_w + (max_x(ui) > 0 ? max_x(ui) : 0));
+	s->follow_y = within(s->follow_y + s->follow_glide_y, half_h, half_h + (max_y(ui) > 0 ? max_y(ui) : 0));
+}
+
+/* The view's point after a game step in which the units f, their middle now at (x, y), went (gone_x, gone_y). */
+static void follow_ease(KpUi *ui, const Followed *f, double x, double y, double gone_x, double gone_y)
+{
+	KpUiScroll *s = sc(ui);
+	double want_x, want_y, d, rate, most, slack = FOLLOW_SLACK * ui->view_w;
+	int fight = follow_fight(ui, f, &want_x, &want_y), rests = hypot(s->follow_glide_x, s->follow_glide_y) < REST;
+	s->follow_speed_x += (gone_x - s->follow_speed_x) * SPEED_RATE;
+	s->follow_speed_y += (gone_y - s->follow_speed_y) * SPEED_RATE;
+	s->follow_still = hypot(gone_x, gone_y) >= STILL ? 0 : s->follow_still + 1;
+	if (!fight && s->follow_still > STAND_STEPS) {
+		s->follow_glide_x = rests ? 0 : s->follow_glide_x * GLIDE_RATE;
+		s->follow_glide_y = rests ? 0 : s->follow_glide_y * GLIDE_RATE;
+		follow_go(ui);
+		return;
+	}
+	if (!fight && s->follow_still > 0) { /* a pause, or the first steps of a stand: as it was */
+		want_x = s->follow_ahead_x;
+		want_y = s->follow_ahead_y;
+	} else if (!fight) {
+		d = hypot(s->follow_speed_x, s->follow_speed_y);
+		if (d < FULL_SPEED) d = FULL_SPEED;
+		want_x = s->follow_speed_x / d;
+		want_y = s->follow_speed_y / d;
+	}
+	rate = hypot(want_x, want_y) >= hypot(s->follow_ahead_x, s->follow_ahead_y)
+		&& want_x * s->follow_ahead_x + want_y * s->follow_ahead_y >= 0 ? AHEAD_RATE : BACK_RATE;
+	s->follow_ahead_x += (want_x - s->follow_ahead_x) * rate;
+	s->follow_ahead_y += (want_y - s->follow_ahead_y) * rate;
+	want_x = x + s->follow_ahead_x * AHEAD_W * ui->view_w - s->follow_x;
+	want_y = y + s->follow_ahead_y * AHEAD_H * ui->view_h - s->follow_y;
+	d = hypot(want_x, want_y);
+	if (d <= slack || (rests && s->follow_still > STAND_STEPS && d <= slack * REST_SLACK)) {
+		s->follow_glide_x = s->follow_glide_y = 0;
+		return;
+	}
+	rate = (1 - slack / d) * FOLLOW_RATE;
+	most = hypot(s->follow_glide_x, s->follow_glide_y) + SPEED_UP;
+	if (rate * d > most) rate = most / d;
+	s->follow_glide_x = want_x * rate;
+	s->follow_glide_y = want_y * rate;
+	follow_go(ui);
+}
+
+int kp_ui_follow_step(KpUi *ui)
+{
+	KpUiScroll *s = sc(ui);
+	KpUiInput *p = in(ui);
+	Followed all, f;
+	double ux = 0, uy = 0, gone_x = 0, gone_y = 0;
+	int32_t x, y;
+	int64_t frame, steps, n;
+	int k, went = 0;
+	if (s->follow == 0) return 0;
+	follow_gather(ui, &all);
+	s->follow = all.count > 0 ? all.unit[0] : 0;
+	if (s->follow == 0) return 0;
+	if (s->pan) return 1;
+	f = all;
+	follow_cluster(ui, &f);
+	frame = kp_scalar(ui->game, KP_FRAME);
+	steps = s->follow_frame == KP_NIL || frame < s->follow_frame ? -1 : frame - s->follow_frame;
+	for (k = 0; k < f.count; k++) {
+		const int32_t *at = s->follow_at[f.slot[k]];
+		double dx = f.x[k] - at[0], dy = f.y[k] - at[1];
+		ux += f.x[k];
+		uy += f.y[k];
+		if (steps < 0 || hypot(dx, dy) > JUMP * (double)(steps > 0 ? steps : 1)) continue;
+		gone_x += dx;
+		gone_y += dy;
+		went++;
+	}
+	ux /= f.count;
+	uy /= f.count;
+	if (went == 0) { /* the start, or all of them jumped */
+		s->follow_x = ux;
+		s->follow_y = uy;
+		s->follow_ahead_x = s->follow_ahead_y = s->follow_speed_x = s->follow_speed_y = 0;
+		s->follow_glide_x = s->follow_glide_y = 0;
+		s->follow_still = 0;
+	} else if (steps > 0) {
+		gone_x /= (double)steps * went;
+		gone_y /= (double)steps * went;
+		for (n = 0; n < steps && n < MAX_CATCH_UP; n++) follow_ease(ui, &f, ux, uy, gone_x, gone_y);
+	}
+	if (steps != 0) {
+		for (k = 0; k < all.count; k++) {
+			s->follow_at[all.slot[k]][0] = all.x[k];
+			s->follow_at[all.slot[k]][1] = all.y[k];
+		}
+		s->follow_frame = frame;
+	}
+	x = (int32_t)floor(within(s->follow_x - ui->view_w / 2, 0, max_x(ui) > 0 ? max_x(ui) : 0));
+	y = (int32_t)floor(within(s->follow_y - ui->view_h / 2, 0, max_y(ui) > 0 ? max_y(ui) : 0));
+	if (x != p->screen_x || y != p->screen_y) p->camera_moved = 1;
+	p->screen_x = x;
+	p->screen_y = y;
+	return 1;
 }
 
 uint32_t *kp_ui_scroll_speed(KpUi *ui, int key)
