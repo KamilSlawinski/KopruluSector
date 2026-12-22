@@ -1318,6 +1318,56 @@ int kp_ui_touch_target(KpUi *ui, int32_t x, int32_t y)
 	return s != 0 && kp_unit_get_owner(g, s) == g->local_player && !g->w->replay ? KP_UI_TOUCH_ORDER : KP_UI_TOUCH_SELECT;
 }
 
+int kp_ui_double_order(KpUi *ui, int arm, int32_t x, int32_t y)
+{
+	KpGame *g = game(ui);
+	KpUiInput *p = in(ui);
+	int32_t mx = x + (int16_t)p->screen_x, my = y + (int16_t)p->screen_y, f;
+	uint32_t action;
+	uint16_t tech = 0;
+	int k, moves = 0;
+	if (g == NULL || p->keys[0] || kp_ui_touch_target(ui, x, y) != KP_UI_TOUCH_ORDER) return 0;
+	for (k = 0; k < SLOTS; k++) moves |= ui->hud.selection[k] != 0 && kp_unit_can_move(g, ui->hud.selection[k]);
+	if (!moves) return 0; /* a building's Attack guards the ground */
+	action = kp_ui_card_attack(ui);
+	if (action != 0) { /* a unit's or a fogged building's right click attacks it already */
+		if (pick_unit(ui, mx, my) != 0) return 0;
+		f = kp_fog_at_point(g->w, mx, my);
+		if (f != KP_NONE && g->w->fog.kind[f] != TYPE_NONE) return 0;
+	} else if (kp_ui_card_spell(ui, KP_TECH_PSIONIC_STORM)) { /* on the units too: they are what it is cast at */
+		action = 0x47c7b0;
+		tech = KP_TECH_PSIONIC_STORM;
+	} else {
+		return 0;
+	}
+	if (!arm) return 1;
+	kp_ui_button_action(ui, action, tech, 0);
+	return p->targeting != 0;
+}
+
+int kp_ui_select_group_at(KpUi *ui, int32_t x, int32_t y)
+{
+	KpGame *g = game(ui);
+	KpUiInput *p = in(ui);
+	int64_t u, ref;
+	int b, k;
+	if (g == NULL || g->w->replay) return 0;
+	u = pick_unit(ui, x + (int16_t)p->screen_x, y + (int16_t)p->screen_y);
+	if (u == 0 || kp_unit_get_owner(g, u) != g->local_player) return 0;
+	ref = kp_ui_unit_ref(g, u);
+	for (b = 0; b < KP_UI_PAD_GROUPS; b++) {
+		int n = KP_UI_PAD_GROUP(b);
+		const int64_t *row = g->groups[g->local_player][n];
+		for (k = 0; k < SLOTS && row[k] != 0; k++) {
+			if (row[k] != ref) continue;
+			if (!kp_ui_group_held(ui, n)) break;
+			select_group(ui, n);
+			return 1;
+		}
+	}
+	return 0;
+}
+
 /* --- the procedures --- */
 
 /* GameIdleThunk 0x448f10: TickSoundCooldowns 0x446ff0. */
@@ -1519,6 +1569,19 @@ void kp_ui_set_view(KpUi *ui, int32_t w, int32_t h)
 {
 	ui->view_w = w > TILE ? w : TILE;
 	ui->view_h = h > TILE ? h : TILE;
+	ui->view_zoom = 0;
+	ui->canvas_view_w = 0;
+}
+
+void kp_ui_set_view_zoom(KpUi *ui, int32_t w, int32_t h, double zoom)
+{
+	if (zoom <= 0 || zoom == 1) {
+		kp_ui_set_view(ui, w, h);
+		return;
+	}
+	kp_ui_set_view(ui, (int32_t)(w / zoom), (int32_t)(h / zoom));
+	ui->view_zoom = zoom;
+	ui->canvas_view_w = w;
 }
 
 void kp_ui_set_screen(KpUi *ui, int32_t x, int32_t y)

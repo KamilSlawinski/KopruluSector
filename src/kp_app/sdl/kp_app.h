@@ -229,6 +229,7 @@ typedef struct {
 	/* stage R5: the original's art drawn through the RGBA path for the modern effects (--fog smooth, --water on), with
 	 * the water masks of the HD tileset when they are imported */
 	int fx;
+	int zoom_rgba; /* the same path for a zoomed view of the original's art with no effects (kp_world_draw) */
 	/* the art the options asked for when it was loaded (kp_world_frame loads it again when they ask for another): the
 	 * imported HD variant first tried (NULL none), whether the HD art was chosen, the water's surface */
 	const char *art_variant;

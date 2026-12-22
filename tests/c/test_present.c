@@ -1480,6 +1480,45 @@ static void layouts_auto_fits_a_fixed_screen(KpT *T)
 	}
 }
 
+/* A game's scale limited (an iPad's one point a logical pixel): the large screen shows more of the map, the layout's
+ * minimum holds in a window too small for it, and no limit changes nothing. */
+static void layouts_limited_scale_shows_more_of_the_map(KpT *T)
+{
+	static const struct {
+		int32_t win_w, win_h;
+		double max_scale, scale;
+		int32_t w, h;
+		int layout;
+	} CASES[] = {
+		{ 2752, 2064, 0, 4, 688, 516, KP_LAYOUT_EDGES },
+		{ 2752, 2064, 2, 2, 1376, 1032, KP_LAYOUT_EDGES },   /* 13 inches */
+		{ 2064, 2752, 2, 2, 1032, 1376, KP_LAYOUT_EDGES },
+		{ 2420, 1668, 2, 2, 1210, 834, KP_LAYOUT_EDGES },    /* 11 inches */
+		{ 2266, 1488, 2, 2, 1133, 744, KP_LAYOUT_EDGES },    /* the mini */
+		{ 1488, 2266, 2, 2, 744, 1133, KP_LAYOUT_EDGES },
+		{ 2751, 2023, 2, 2, 1376, 1012, KP_LAYOUT_EDGES },   /* odd: a safe area's */
+		{ 750, 2064, 2, 750.0 / 502, 502, 1382, KP_LAYOUT_NARROW }, /* a third of the screen */
+	};
+	size_t k;
+	for (k = 0; k < sizeof CASES / sizeof CASES[0]; k++) {
+		int m;
+		double scale;
+		int32_t w, h, min_w, min_h, placed[LAYOUT_PANEL_COUNT][4];
+		KpArrangement a;
+		char where[64];
+		snprintf(where, sizeof where, "%dx%d at most %g", (int)CASES[k].win_w, (int)CASES[k].win_h, CASES[k].max_scale);
+		kp_layout_minimum(CASES[k].win_w, CASES[k].win_h, 0, &min_w, &min_h);
+		kp_layout_limit_scale(CASES[k].win_w, CASES[k].win_h, CASES[k].max_scale, &min_w, &min_h);
+		kp_layout_screen(CASES[k].win_w, CASES[k].win_h, KP_SCALE_AUTO, 0, min_w, min_h, &m, &scale, &w, &h);
+		kp_t_ok(T, fabs(scale - CASES[k].scale) < 1e-9, "%s: scale %f", where, scale);
+		kp_t_eq(T, w, CASES[k].w, "%s: width", where);
+		kp_t_eq(T, h, CASES[k].h, "%s: height", where);
+		kp_layout_arrange(&a, w, h, kp_layout_choose(w, 1, 1));
+		kp_t_eq(T, a.layout, CASES[k].layout, "%s: layout", where);
+		place_all(T, &a, w, h, where, a.layout != KP_LAYOUT_NARROW, placed);
+	}
+}
+
 /* A fixed screen is drawn over the whole drawable, a game inside the safe area: on the Fold7's cover screen in landscape
  * (2520 x 1080, the cutout's 102 pixels on the left, the gesture zones' 77 above and 73 below) the menus fitted to the
  * safe area were 931 pixels tall with black bands; over the drawable they are 1080 at 2.25x. */
@@ -2452,6 +2491,7 @@ static const KpTest TESTS[] = {
 	{ "layouts_fit_every_screen", layouts_fit_every_screen, 0 },
 	{ "layouts_narrow_fits_portrait_screens", layouts_narrow_fits_portrait_screens, 0 },
 	{ "layouts_auto_fits_a_fixed_screen", layouts_auto_fits_a_fixed_screen, 0 },
+	{ "layouts_limited_scale_shows_more_of_the_map", layouts_limited_scale_shows_more_of_the_map, 0 },
 	{ "layouts_fixed_screen_fills_the_drawable", layouts_fixed_screen_fills_the_drawable, 0 },
 	{ "layouts_wide_pins_the_groups", layouts_wide_pins_the_groups, 0 },
 };

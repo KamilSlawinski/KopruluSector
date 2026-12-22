@@ -89,6 +89,41 @@ static const uint8_t *record_of(const KpUi *ui, const KpUiControl *c)
 	return c->user ? ui->button_sets + c->user - 1 : NULL;
 }
 
+/* The card's next enabled button's record after the control *c (the dialog's first child at the start), NULL none. */
+static const uint8_t *next_enabled(const KpUi *ui, int32_t *c)
+{
+	while (*c >= 0) {
+		const KpUiControl *b = &ui->controls[*c];
+		*c = b->next;
+		if (b->id >= BUTTONS_FIRST && b->id <= BUTTONS_LAST && (b->flags & KP_UI_VISIBLE) && !(b->flags & KP_UI_DISABLED)
+			&& record_of(ui, b) != NULL) {
+			return record_of(ui, b);
+		}
+	}
+	return NULL;
+}
+
+uint32_t kp_ui_card_attack(const KpUi *ui)
+{
+	int32_t c = ui->card.dialog < 0 ? -1 : ui->controls[ui->card.dialog].child;
+	const uint8_t *rec;
+	while ((rec = next_enabled(ui, &c)) != NULL) {
+		uint32_t action = kp_le_u32(rec + 8);
+		if (action == 0x47c310 || action == 0x47c3f0 || action == 0x47c610) return action;
+	}
+	return 0;
+}
+
+int kp_ui_card_spell(const KpUi *ui, uint16_t tech)
+{
+	int32_t c = ui->card.dialog < 0 ? -1 : ui->controls[ui->card.dialog].child;
+	const uint8_t *rec;
+	while ((rec = next_enabled(ui, &c)) != NULL) {
+		if (kp_le_u32(rec + 8) == 0x47c7b0 && kp_le_u16(rec + 14) == tech) return 1; /* BtnUseTech */
+	}
+	return 0;
+}
+
 /* --- drawing --- */
 
 /* DrawCommandButton 0x4a0c00. */

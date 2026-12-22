@@ -16,6 +16,7 @@
 #include "kp_netsave.h"
 #include "kp_text.h"
 
+#include <math.h>
 #include <ctype.h>
 #include <errno.h>
 #include <sys/stat.h>
@@ -145,11 +146,20 @@ static void console_art(KpFlow *f, KpUi *ui)
 	}
 }
 
+double kp_flow_zoom(const KpFlow *f) { return f->view.hud_on ? kp_hud_zoom(&f->view.hud) : 1; }
+
+void kp_flow_view_size(const KpFlow *f, double zoom, int32_t *w, int32_t *h)
+{
+	*w = zoom == 1 ? f->screen.world_w : (int32_t)ceil(f->screen.world_w / zoom);
+	*h = zoom == 1 ? f->screen.world_h : (int32_t)ceil(f->screen.world_h / zoom);
+}
+
 static void layout(KpFlow *f)
 {
 	int32_t min_w, min_h;
 	kp_flow_picture(f);
 	kp_layout_minimum(f->screen.win_w, f->screen.win_h, f->screen.fixed, &min_w, &min_h);
+	if (!f->screen.fixed) kp_layout_limit_scale(f->screen.win_w, f->screen.win_h, f->screen.max_scale, &min_w, &min_h);
 	kp_layout_screen(f->screen.win_w, f->screen.win_h, f->flags->scale_mode, f->screen.fixed, min_w, min_h,
 		&f->screen.mode, &f->screen.scale, &f->screen.world_w, &f->screen.world_h);
 	/* a game's view keeps its centre when its screen changes size (a rotation, a fold, split screen) */
@@ -157,25 +167,33 @@ static void layout(KpFlow *f)
 		f->screen.game_w = f->screen.game_h = 0;
 	} else {
 		if (f->screen.game_w > 0 && (f->screen.game_w != f->screen.world_w || f->screen.game_h != f->screen.world_h)) {
-			kp_hud_keep_focus(f->screen.game_w, f->screen.game_h, f->screen.world_w, f->screen.world_h, &f->view.cam_x,
-				&f->view.cam_y);
+			int64_t dx = 0, dy = 0;
+			kp_hud_keep_focus(f->screen.game_w, f->screen.game_h, f->screen.world_w, f->screen.world_h, &dx, &dy);
+			f->view.cam_x += (int64_t)floor((double)dx / kp_flow_zoom(f));
+			f->view.cam_y += (int64_t)floor((double)dy / kp_flow_zoom(f));
 		}
 		f->screen.game_w = f->screen.world_w;
 		f->screen.game_h = f->screen.world_h;
 	}
 }
 
-/* A view's top-left (*x, *y) kept on map m: with a console, the interface's limits. */
-static void clamp_view(const KpFlow *f, const KpMission *m, int console, int64_t *x, int64_t *y)
+/* A view's top-left (*x, *y) at a zoom kept on map m: with a console, the interface's limits. */
+static void clamp_view(const KpFlow *f, const KpMission *m, int console, double zoom, int64_t *x, int64_t *y)
 {
+	int32_t ww, wh;
 	int64_t max_x, max_y, mw = m->width, mh = m->height;
-	max_x = mw * KP_WORLD_TILE - f->screen.world_w;
-	max_y = mh * KP_WORLD_TILE - f->screen.world_h;
+	kp_flow_view_size(f, zoom, &ww, &wh);
+	max_x = mw * KP_WORLD_TILE - ww;
+	max_y = mh * KP_WORLD_TILE - wh;
 	if (console) {
 		/* the interface's view limits (InitScreenScroll's (W - 20) * 32 and (H - 12) * 32 + 8 for the original's
 		 * 640 x 400 view, kept for a wider view of the same height), on its 8-pixel grid */
 		int32_t vw, vh;
 		kp_hud_view_size(f->screen.world_w, f->screen.world_h, &vw, &vh);
+		if (zoom != 1) {
+			vw = (int32_t)(vw / zoom);
+			vh = (int32_t)(vh / zoom);
+		}
 		max_x = mw * KP_WORLD_TILE - vw;
 		max_y = (mh - 12) * KP_WORLD_TILE + 8 - (vh - VIEW_ROWS_ORIGINAL);
 		if (max_x < 0) max_x = 0;
@@ -194,8 +212,19 @@ static void clamp_view(const KpFlow *f, const KpMission *m, int console, int64_t
 void kp_flow_clamp_camera(KpFlow *f)
 {
 	if (!f->game.world) return;
-	clamp_view(f, kp_session_mission(f->game.session), f->game.playing && f->view.hud_on, &f->view.cam_x,
-		&f->view.cam_y);
+	clamp_view(f, kp_session_mission(f->game.session), f->game.playing && f->view.hud_on, kp_flow_zoom(f),
+		&f->view.cam_x, &f->view.cam_y);
+}
+
+void kp_flow_zoom_by(KpFlow *f, double factor, double lx, double ly)
+{
+	const KpMission *m;
+	if (!f->game.world || !f->view.hud_on) return;
+	m = kp_session_mission(f->game.session);
+	if (kp_hud_zoom_by(&f->view.hud, factor, lx, ly, f->screen.world_w, f->screen.world_h, (int64_t)m->width * KP_WORLD_TILE,
+		(int64_t)m->height * KP_WORLD_TILE, &f->view.cam_x, &f->view.cam_y)) {
+		kp_flow_clamp_camera(f);
+	}
 }
 
 /* --- the scene --- */
@@ -730,6 +759,7 @@ static void console_screen(const KpFlow *f, int32_t *w, int32_t *h)
 	double scale;
 	int mode;
 	kp_layout_minimum(f->screen.safe_w, f->screen.safe_h, 0, &min_w, &min_h);
+	kp_layout_limit_scale(f->screen.safe_w, f->screen.safe_h, f->screen.max_scale, &min_w, &min_h);
 	kp_layout_screen(f->screen.safe_w, f->screen.safe_h, f->flags->scale_mode, 0, min_w, min_h, &mode, &scale, w, h);
 }
 
@@ -894,13 +924,15 @@ static int seats_start(KpFlow *f, const KpDataMission *entry, const KpSessionSta
 	return 0;
 }
 
-/* Each draw refreshes the remembered terrain in its view at (cam_x, cam_y) (RefreshRememberedTerrainOnscreen
+/* Each draw refreshes the remembered terrain in its view at (cam_x, cam_y) and its zoom (RefreshRememberedTerrainOnscreen
  * 0x40b220). */
-static void view_terrain(const KpFlow *f, KpGame *g, int64_t cam_x, int64_t cam_y)
+static void view_terrain(const KpFlow *f, KpGame *g, double zoom, int64_t cam_x, int64_t cam_y)
 {
+	int32_t w, h;
 	int64_t x0 = cam_x / KP_WORLD_TILE, y0 = cam_y / KP_WORLD_TILE;
-	kp_refresh_terrain_onscreen(g, x0, y0, (cam_x + f->screen.world_w + KP_WORLD_TILE - 1) / KP_WORLD_TILE - x0,
-		(cam_y + f->screen.world_h + KP_WORLD_TILE - 1) / KP_WORLD_TILE - y0);
+	kp_flow_view_size(f, zoom, &w, &h);
+	kp_refresh_terrain_onscreen(g, x0, y0, (cam_x + w + KP_WORLD_TILE - 1) / KP_WORLD_TILE - x0,
+		(cam_y + h + KP_WORLD_TILE - 1) / KP_WORLD_TILE - y0);
 }
 
 typedef struct {
@@ -928,7 +960,7 @@ static void seat_frame_call(void *ud)
 	KpFlowView *v = &f->game.seat_views[s->seat];
 	KpGame *g = f->game.seats.session[s->seat]->g;
 	KpEvent e;
-	view_terrain(f, g, v->cam_x, v->cam_y);
+	view_terrain(f, g, kp_hud_zoom(&v->hud), v->cam_x, v->cam_y);
 	tell_dropped(f, g, "a hidden seat's");
 	while (kp_event_take(g, &e)) kp_hud_event(&v->hud, &e);
 	if (s->steps > 0) kp_images_refresh_bounds(g->w);
@@ -955,7 +987,7 @@ static void seat_frame(void *ud, int seat, int steps)
 	s.seat = seat;
 	s.steps = steps;
 	if (kp_session_guard(ss, seat_frame_call, &s) != 0) return;
-	if (s.moved) clamp_view(f, kp_session_mission(ss), 1, &v->cam_x, &v->cam_y);
+	if (s.moved) clamp_view(f, kp_session_mission(ss), 1, kp_hud_zoom(&v->hud), &v->cam_x, &v->cam_y);
 	if (s.released) kp_session_release_wait(ss);
 	kp_hud_take_commands(v->ui, ss);
 	while (kp_ui_take_sound_commands(v->ui, c, KP_UI_SOUND_COMMANDS) != 0) {
@@ -2561,7 +2593,7 @@ static void game_frame(KpFlow *f)
 			if (ticks < 1) ticks = 1;
 		}
 	}
-	view_terrain(f, s->g, f->view.cam_x, f->view.cam_y);
+	view_terrain(f, s->g, kp_flow_zoom(f), f->view.cam_x, f->view.cam_y);
 	game_events(f);
 	/* a game's draw refreshes the bounds of its images, as the original's redraw does (RefreshAllSpriteBounds
 	 * 0x415700): the steps move the sprites, not their bounds, and the draw list reads the bounds */

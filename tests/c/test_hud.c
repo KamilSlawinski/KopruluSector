@@ -2313,6 +2313,12 @@ static int touch_target(void *ud, int32_t x, int32_t y)
 	return kp_hud_touch_target(&t->H->hud, x, y, t->cx, t->cy);
 }
 
+static int touch_attack(void *ud, int arm, int32_t x, int32_t y)
+{
+	TouchHost *t = (TouchHost *)ud;
+	return kp_hud_touch_attack(&t->H->hud, arm, x, y, t->cx, t->cy);
+}
+
 static void touch_mouse(void *ud, int event, int32_t x, int32_t y)
 {
 	TouchHost *t = (TouchHost *)ud;
@@ -2377,6 +2383,7 @@ static void touch_taps_select_and_order(KpT *T)
 	host.ud = &th;
 	host.target = touch_target;
 	host.mouse = touch_mouse;
+	host.attack = touch_attack;
 	host.cancel = touch_cancel;
 	kp_touch_init(&touch, &host);
 	kp_t_eq(T, kp_hud_touch_target(&H->hud, (int32_t)(x - cx), (int32_t)(y - cy), cx, cy), KP_TOUCH_SELECT,
@@ -2403,6 +2410,21 @@ static void touch_taps_select_and_order(KpT *T)
 	kp_t_eq(T, th.first[0], 0x14, "the right click's command");
 	kp_t_eq(T, selected_count(g), 1, "the selection stays");
 	th.commands = 0;
+	tap_at(&touch, gx, gy, 4200);
+	kp_t_eq(T, th.commands, 1, "a quick second tap orders once");
+	kp_t_eq(T, th.first[0], 0x15, "the targeted order's command");
+	kp_t_eq(T, th.first[1] | th.first[2] << 8, (int)(gx + cx), "at the ground's point");
+	kp_t_eq(T, th.first[9], 14, "the attack-move (orders.dat's AttackMove)");
+	kp_t_ok(T, !H->ui->input.targeting && selected_count(g) == 1, "no target asked for, the selection stays");
+	H->ui->input.keys[0] = 1; /* Shift: its taps queue orders */
+	th.commands = 0;
+	tap_at(&touch, gx, gy, 4600);
+	tap_at(&touch, gx, gy, 4800);
+	kp_t_eq(T, th.commands, 2, "with Shift two orders");
+	kp_t_eq(T, th.first[0], 0x14, NULL);
+	kp_t_ok(T, !H->ui->input.targeting, NULL);
+	H->ui->input.keys[0] = 0;
+	th.commands = 0;
 	bx = g->u.x[b] - cx;
 	by = g->u.y[b] - cy;
 	kp_t_ok(T, bx >= 0 && bx < 1280 && by >= 0 && by < 640, "another Marine on the screen");
@@ -2412,6 +2434,177 @@ static void touch_taps_select_and_order(KpT *T)
 	kp_t_eq(T, th.commands, 1, "the long press on another of one's own units orders onto it");
 	kp_t_eq(T, th.first[0], 0x14, NULL);
 	kp_t_ok(T, g->local_selection[0] == a && selected_count(g) == 1, "the selection stays");
+}
+
+/* A High Templar's double tap is its Psi Storm, on the ground and on an enemy; with no energy it is an order again. */
+static void touch_double_tap_casts_a_storm(KpT *T)
+{
+	Hud *H;
+	KpGame *g;
+	KpTouch touch;
+	KpTouchHost host;
+	TouchHost th;
+	int64_t a, n, e, x, y, cx, cy, gx = 0, gy = 0;
+	int k, found = 0;
+	if (!ready(T, "test_hud.touch_double_tap_casts_a_storm", TERRAN01)) return;
+	H = with_hud(T, terran01(T), 1280, 720);
+	g = H->g;
+	a = own_unit(g, 1, MARINE, 0);
+	x = g->u.x[a];
+	y = g->u.y[a];
+	n = kp_create_unit_checked(g, KP_TYPE_HIGH_TEMPLAR, x + 64, y + 64, g->local_player);
+	kp_t_ok(T, n != 0, "a High Templar");
+	if (n == 0) return;
+	g->u.status[n] |= 1; /* completed */
+	g->u.energy[n] = 200 << 8;
+	g->players.tech_available[g->local_player][KP_TECH_PSIONIC_STORM] = 1;
+	g->players.tech_researched[g->local_player][KP_TECH_PSIONIC_STORM] = 1;
+	x = g->u.x[n];
+	y = g->u.y[n];
+	view_on(g, x, y, &cx, &cy);
+	frame(H, 1280, 720, 1000, 0, NO_CURSOR, CAMERA(0, 0));
+	frame(H, 1280, 720, 1016, 0, NO_CURSOR, CAMERA(cx, cy));
+	memset(&th, 0, sizeof th);
+	th.H = H;
+	th.cx = cx;
+	th.cy = cy;
+	memset(&host, 0, sizeof host);
+	host.ud = &th;
+	host.target = touch_target;
+	host.mouse = touch_mouse;
+	host.attack = touch_attack;
+	host.cancel = touch_cancel;
+	kp_touch_init(&touch, &host);
+	tap_at(&touch, x - cx, y - cy, 2000);
+	kp_t_ok(T, g->local_selection[0] == n && selected_count(g) == 1, "the tap selects it");
+	frame(H, 1280, 720, 3000, 1, NO_CURSOR, CAMERA(cx, cy));
+	for (k = 1; k < 12 && !found; k++) {
+		gx = x - cx + 40 * k;
+		gy = y - cy;
+		found = gx < 1200 && kp_ui_pick_unit(H->ui, (int32_t)(gx + cx), (int32_t)(gy + cy)) == 0;
+	}
+	kp_t_ok(T, found, "ground beside it");
+	th.commands = 0;
+	tap_at(&touch, gx, gy, 4000);
+	kp_t_ok(T, th.commands == 1 && th.first[0] == 0x14, "the first tap orders");
+	th.commands = 0;
+	tap_at(&touch, gx, gy, 4200);
+	kp_t_ok(T, th.commands == 1 && th.first[0] == 0x15, "the second is a targeted order");
+	kp_t_eq(T, th.first[1] | th.first[2] << 8, (int)(gx + cx), "at the ground's point");
+	kp_t_eq(T, th.first[9], KP_ORD_CAST_PSIONIC_STORM, "the storm");
+	kp_t_ok(T, !H->ui->input.targeting && selected_count(g) == 1, "the selection stays");
+	e = kp_create_unit_checked(g, MARINE, gx + cx, gy + cy, 7);
+	kp_t_ok(T, e != 0, "an enemy there");
+	if (e != 0) {
+		gx = g->u.x[e] - cx;
+		gy = g->u.y[e] - cy;
+		frame(H, 1280, 720, 5000, 1, NO_CURSOR, CAMERA(cx, cy));
+		kp_t_eq(T, kp_ui_pick_unit(H->ui, (int32_t)(gx + cx), (int32_t)(gy + cy)), e, "the point is the enemy's");
+		tap_at(&touch, gx, gy, 6000);
+		th.commands = 0;
+		tap_at(&touch, gx, gy, 6200);
+		kp_t_ok(T, th.commands == 1 && th.first[0] == 0x15 && th.first[9] == KP_ORD_CAST_PSIONIC_STORM, "the storm on it");
+	}
+	g->u.energy[n] = 0;
+	frame(H, 1280, 720, 7000, 1, NO_CURSOR, CAMERA(cx, cy));
+	tap_at(&touch, gx, gy, 8000);
+	th.commands = 0;
+	tap_at(&touch, gx, gy, 8200);
+	kp_t_ok(T, th.commands == 1 && th.first[0] == 0x14 && !H->ui->input.targeting, "no energy: an order again");
+	kp_t_ok(T, g->local_selection[0] == n, "the selection stays");
+}
+
+static int touch_group(void *ud, int32_t x, int32_t y)
+{
+	TouchHost *t = (TouchHost *)ud;
+	int found = kp_hud_touch_group(&t->H->hud, x, y, t->cx, t->cy);
+	t->commands += kp_t_ui_take_commands(t->H->ui, NULL, NULL);
+	return found;
+}
+
+static void hold_at(KpTouch *t, int64_t px, int64_t py, uint32_t now)
+{
+	kp_touch_event(t, KP_TOUCH_DOWN, 1, (double)px, (double)py, now);
+	kp_touch_frame(t, now + KP_TOUCH_LONG_MS);
+	kp_touch_event(t, KP_TOUCH_UP, 1, (double)px, (double)py, now + 600);
+}
+
+/* Holding one of the player's units selects the first group with it (1..9, then 0); and a zoomed view: the held, the
+ * tapped and the ordered points are the map's under the finger, the zoom keeps the point it is around. */
+static void touch_hold_and_zoom(KpT *T)
+{
+	Hud *H;
+	KpGame *g;
+	KpTouch touch;
+	KpTouchHost host;
+	TouchHost th;
+	int64_t a, b, x, y, cx, cy, mx, my;
+	int32_t lx, ly;
+	int k;
+	if (!ready(T, "test_hud.touch_hold_and_zoom", TERRAN01)) return;
+	H = with_hud(T, terran01(T), 1280, 720);
+	g = H->g;
+	a = own_unit(g, 1, MARINE, 0);
+	b = own_unit(g, 1, MARINE, 1);
+	x = g->u.x[a];
+	y = g->u.y[a];
+	view_on(g, x, y, &cx, &cy);
+	frame(H, 1280, 720, 1000, 0, NO_CURSOR, CAMERA(0, 0));
+	frame(H, 1280, 720, 1016, 0, NO_CURSOR, CAMERA(cx, cy));
+	memset(&th, 0, sizeof th);
+	th.H = H;
+	th.cx = cx;
+	th.cy = cy;
+	memset(&host, 0, sizeof host);
+	host.ud = &th;
+	host.target = touch_target;
+	host.mouse = touch_mouse;
+	host.group = touch_group;
+	host.cancel = touch_cancel;
+	kp_touch_init(&touch, &host);
+	tap_at(&touch, x - cx, y - cy, 2000);
+	kp_t_eq(T, selected_count(g), 1, "one selected");
+	g->groups[g->local_player][0][0] = kp_ui_unit_ref(g, a);
+	g->groups[g->local_player][3][0] = kp_ui_unit_ref(g, b);
+	g->groups[g->local_player][3][1] = kp_ui_unit_ref(g, a);
+	g->groups[g->local_player][5][0] = kp_ui_unit_ref(g, a);
+	hold_at(&touch, x - cx, y - cy, 3000);
+	kp_t_ok(T, selected_count(g) == 2 && g->local_selection[0] == b, "group 3: before 5 and 0");
+	g->groups[g->local_player][3][0] = g->groups[g->local_player][3][1] = 0;
+	g->groups[g->local_player][5][0] = 0;
+	hold_at(&touch, x - cx, y - cy, 5000);
+	kp_t_ok(T, selected_count(g) == 1 && g->local_selection[0] == a, "group 0, the last");
+	/* zoomed in around the Marine */
+	lx = (int32_t)(x - cx);
+	ly = (int32_t)(y - cy);
+	kp_t_eq(T, kp_hud_zoom_by(&H->hud, 1.02, lx, ly, 1280, 720, g->map_w_px, g->map_h_px, &th.cx, &th.cy), 0, "near 1: none");
+	for (k = 0; k < 40; k++) (void)kp_hud_zoom_by(&H->hud, 1.03, lx, ly, 1280, 720, g->map_w_px, g->map_h_px, &th.cx, &th.cy);
+	kp_t_ok(T, kp_hud_zoom(&H->hud) == KP_HUD_ZOOM_MAX && H->ui->view_w == 640 && H->ui->view_h == 320, "2: %f, %d x %d",
+		kp_hud_zoom(&H->hud), (int)H->ui->view_w, (int)H->ui->view_h);
+	mx = th.cx + lx / 2;
+	my = th.cy + ly / 2;
+	kp_t_ok(T, mx >= x - 1 && mx <= x + 1 && my >= y - 1 && my <= y + 1, "the point stays under the fingers: %d %d", (int)(mx - x),
+		(int)(my - y));
+	kp_ui_select_units(H->ui, NULL, 0, 1);
+	(void)kp_t_ui_take_commands(H->ui, NULL, NULL);
+	tap_at(&touch, lx, ly, 7000);
+	kp_t_ok(T, g->local_selection[0] == a, "a tap on it selects it");
+	frame(H, 1280, 720, 8000, 1, NO_CURSOR, CAMERA(th.cx, th.cy));
+	kp_t_eq(T, kp_hud_touch_target(&H->hud, 640, 719, th.cx, th.cy), KP_TOUCH_PANEL, "the console is where it was");
+	th.commands = 0;
+	th.first[0] = 0;
+	kp_hud_input(&H->hud, KP_UI_RIGHT_DOWN, 900, 100, th.cx, th.cy);
+	kp_hud_input(&H->hud, KP_UI_RIGHT_UP, 900, 100, th.cx, th.cy);
+	{
+		size_t size = 0;
+		th.commands = kp_t_ui_take_commands(H->ui, th.first, &size);
+	}
+	kp_t_eq(T, th.commands, 1, "an order");
+	kp_t_eq(T, th.first[1] | th.first[2] << 8, (int)(th.cx + 450), "at the map's point under it");
+	kp_t_eq(T, th.first[3] | th.first[4] << 8, (int)(th.cy + 50), NULL);
+	for (k = 0; k < 60; k++) (void)kp_hud_zoom_by(&H->hud, 0.95, lx, ly, 1280, 720, g->map_w_px, g->map_h_px, &th.cx, &th.cy);
+	kp_t_ok(T, kp_hud_zoom(&H->hud) < 1 && H->ui->view_w <= g->map_w_px && H->ui->view_h <= g->map_h_px,
+		"out, within the map: %f", kp_hud_zoom(&H->hud));
 }
 
 /* A tap on the pad's button at its centre (KP_UI_PAD_*): pressed, then tapped. */
@@ -6485,6 +6678,8 @@ static const KpTest TESTS[] = {
 	{ "chat_command_shows_its_line", chat_command_shows_its_line, 0 },
 	{ "colour_mode_two_draws_the_view_by_alliance", colour_mode_two_draws_the_view_by_alliance, 0 },
 	{ "touch_taps_select_and_order", touch_taps_select_and_order, 0 },
+	{ "touch_double_tap_casts_a_storm", touch_double_tap_casts_a_storm, 0 },
+	{ "touch_hold_and_zoom", touch_hold_and_zoom, 0 },
 	{ "touch_pad_assigns_and_recalls_groups", touch_pad_assigns_and_recalls_groups, 0 },
 	{ "touch_pad_reassigns_a_held_group", touch_pad_reassigns_a_held_group, 0 },
 	{ "touch_pad_drops_a_dead_group", touch_pad_drops_a_dead_group, 0 },

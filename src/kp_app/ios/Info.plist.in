@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- The iOS bundle's Info.plist (CMake's MacOSXBundleInfo.plist.in with the phone's keys, ADR 0014 point 6): the
      icons (loose files, which tools/product.sh ios copies from the converter's generated/icon/ios); a launch screen,
-     without which iOS runs the app in an old screen size's compatibility mode; every orientation but upside down; no
-     status bar; the Files app shows the app's Documents folder (file sharing, ADR 0031), where the repack can be put
+     without which iOS runs the app in an old screen size's compatibility mode; every orientation but upside down on
+     an iPhone, all four on an iPad (its split screen and windows want them); no status bar; the Files app shows the app's Documents folder (file sharing, ADR 0031), where the repack can be put
      and is found without a picker. -->
 <plist version="1.0">
 <dict>
@@ -56,6 +56,13 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>

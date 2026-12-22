@@ -166,6 +166,7 @@ typedef struct {
 	double scale;
 	int32_t world_w, world_h; /* the logical screen */
 	int64_t cam_x, cam_y;     /* the view's top-left map pixel */
+	double zoom;              /* the logical pixels a map pixel of the RGBA world (0: 1); the index world has none */
 	const KpPlan *plan;       /* the uploaded image data's composition plan and slots in use (NULL: no images) */
 	int world_only;           /* no canvas (the index captures) */
 	double time;              /* seconds: the HD water's clock */

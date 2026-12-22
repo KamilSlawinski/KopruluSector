@@ -9,8 +9,10 @@
  *                                                 click); a drag past the slop scrolls it a row per row height moved
  *                                                 (the wheel's rows), no click
  *   game view, a tap                              the smart tap: the host says select (a left click) or order (a right
- *                                                 click); a quick second select tap is a double click
- *   game view, a long press                       the other one of the tap's two
+ *                                                 click); a quick second select tap is a double click, a quick second
+ *                                                 order tap an attack-move or a Psi Storm there (the host's attack)
+ *   game view, a long press                       a unit's control group where the host has one, else the other one of
+ *                                                 the tap's two
  *   game view, a drag                             the selection box (a left press, the moves, the release)
  *   game view, aiming at a target                 the cursor follows the finger; the lift clicks there
  *   game view, a building's placement             the preview follows the finger and stays where it is lifted; a tap
@@ -46,6 +48,9 @@ enum { KP_TOUCH_BUTTON_PRESS, KP_TOUCH_BUTTON_TAP, KP_TOUCH_BUTTON_LONG, KP_TOUC
 /* The gestures' thresholds, in dp (a 160 dpi pixel) and milliseconds. */
 #define KP_TOUCH_SLOP_DP 10.0
 #define KP_TOUCH_DOUBLE_DP 24.0
+#define KP_TOUCH_ORDER_DP 48.0     /* a double order tap's: the second touch from the first lift */
+#define KP_TOUCH_PAIR_SLOP_DP 24.0 /* the slop of that second tap */
+#define KP_TOUCH_PINCH_DP 16.0     /* the way that decides two fingers: their spread's change a pinch, their middle's a pan */
 #define KP_TOUCH_LONG_MS 450
 #define KP_TOUCH_DOUBLE_MS 400
 
@@ -62,6 +67,12 @@ typedef struct {
 	/* a placement's preview the interface put by itself (an add-on's, beside its parent): 1 once with its logical point,
 	 * which the touch layer parks when target() calls a tap there the preview's (NULL: none) */
 	int (*anchor)(void *ud, int32_t *x, int32_t *y);
+	/* whether a double tap at the logical point has an order of its own (an attack-move, a Psi Storm); arm: its button is
+	 * pressed as well, for the left click that follows, 0 when the press was refused (NULL: no such orders) */
+	int (*attack)(void *ud, int arm, int32_t x, int32_t y);
+	/* a long press where a tap selects: the control group of the player's unit there selected, 0 when there is none
+	 * (NULL: no groups) */
+	int (*group)(void *ud, int32_t x, int32_t y);
 	/* the aiming cursor at the logical point (shown) or hidden */
 	void (*aim)(void *ud, int shown, int32_t x, int32_t y);
 	/* the view's content moves by (dx, dy) logical pixels (the fingers' way) */
@@ -94,13 +105,17 @@ typedef struct {
 	double start_x, start_y; /* the first finger's touch */
 	uint32_t start_ms;
 	int kind;                /* the first finger's target at its touch */
-	/* the last tap, for a double one: a panel's press, a select tap of the game view */
+	/* the last tap, for a double one: a panel's press, a select tap of the game view, an
+	 * order tap where a double one has an order of its own */
 	int last_kind;
 	double last_x, last_y;
 	uint32_t last_ms;
 	int has_last;
 	/* two fingers: their middle and spread before the move, the pan's fractions */
 	double mid_x, mid_y, spread, rest_x, rest_y;
+	int two_moved; /* they moved since the last frame */
+	int two_kind; /* a pan or a pinch: decided once, kept until a finger lifts */
+	double two_x, two_y; /* their middle at the touch */
 	/* a placement's preview: the aiming moves it (placing), it stays where it was lifted (parked) until a tap on it
 	 * places the building; a drag that began on it keeps the finger's offset from it; a second finger puts a parked
 	 * one back where it was parked (the fingers look around before the tap on it) */
@@ -115,7 +130,7 @@ void kp_touch_init(KpTouch *t, const KpTouchHost *host);
 void kp_touch_set_density(KpTouch *t, double px_per_dp);
 /* A finger event (KP_TOUCH_DOWN ...) of finger id at the logical point, at now_ms. */
 void kp_touch_event(KpTouch *t, int type, int64_t id, double x, double y, uint32_t now_ms);
-/* Each frame: a press held long enough becomes a long press; a parked preview whose placement ended goes. */
+/* Each frame: two fingers' moves pan and zoom the view; a press held long enough becomes a long press; a parked preview whose placement ended goes. */
 void kp_touch_frame(KpTouch *t, uint32_t now_ms);
 /* Every finger let go without its click (the window lost the focus, the screen changed). */
 void kp_touch_cancel(KpTouch *t);

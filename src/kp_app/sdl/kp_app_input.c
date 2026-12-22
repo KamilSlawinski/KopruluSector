@@ -86,12 +86,12 @@ void kp_input_window_point(const KpApp *a, int32_t lx, int32_t ly, float *wx, fl
  * gives the interface the host's camera again). */
 typedef struct {
 	KpApp *a;
-	enum { CONSOLE_KEY, CONSOLE_TEXT, CONSOLE_MOUSE, CONSOLE_TARGET, CONSOLE_PAD, CONSOLE_WHEEL } kind;
-	int down, repeat, event; /* CONSOLE_WHEEL: event is its rows */
+	enum { CONSOLE_KEY, CONSOLE_TEXT, CONSOLE_MOUSE, CONSOLE_TARGET, CONSOLE_PAD, CONSOLE_WHEEL, CONSOLE_ATTACK, CONSOLE_GROUP } kind;
+	int down, repeat, event; /* CONSOLE_WHEEL: event is its rows; CONSOLE_ATTACK: whether it arms */
 	uint16_t vk;
 	const char *text;
 	int32_t lx, ly;
-	int target; /* CONSOLE_TARGET's answer */
+	int target; /* CONSOLE_TARGET's, CONSOLE_ATTACK's and CONSOLE_GROUP's answer */
 } ConsoleInput;
 
 static void console_input(void *ud)
@@ -103,6 +103,8 @@ static void console_input(void *ud)
 	case CONSOLE_KEY: kp_hud_key(a->flow.view.ui, in->down, in->vk, in->repeat); break;
 	case CONSOLE_TEXT: kp_hud_text_key(a->flow.view.ui, in->text, a->text_vk); break;
 	case CONSOLE_TARGET: in->target = kp_hud_touch_target(&a->flow.view.hud, in->lx, in->ly, a->flow.view.cam_x, a->flow.view.cam_y); return;
+	case CONSOLE_ATTACK: in->target = kp_hud_touch_attack(&a->flow.view.hud, in->event, in->lx, in->ly, a->flow.view.cam_x, a->flow.view.cam_y); return;
+	case CONSOLE_GROUP: in->target = kp_hud_touch_group(&a->flow.view.hud, in->lx, in->ly, a->flow.view.cam_x, a->flow.view.cam_y); break;
 	case CONSOLE_PAD: kp_hud_pad_button(&a->flow.view.hud, in->event, in->lx, in->ly); break;
 	case CONSOLE_WHEEL: kp_hud_wheel(&a->flow.view.hud, in->event, in->lx, in->ly); break;
 	default: kp_hud_input(&a->flow.view.hud, in->event, in->lx, in->ly, a->flow.view.cam_x, a->flow.view.cam_y); break;
@@ -247,6 +249,33 @@ static int touch_target(void *ud, int32_t x, int32_t y)
 	return in.target;
 }
 
+static int touch_attack(void *ud, int arm, int32_t x, int32_t y)
+{
+	KpApp *a = (KpApp *)ud;
+	ConsoleInput in;
+	if (kp_flow_glue_active(&a->flow) || !console_on(a)) return 0;
+	memset(&in, 0, sizeof in);
+	in.kind = CONSOLE_ATTACK;
+	in.event = arm;
+	in.lx = x;
+	in.ly = y;
+	console(a, &in);
+	return in.target;
+}
+
+static int touch_group(void *ud, int32_t x, int32_t y)
+{
+	KpApp *a = (KpApp *)ud;
+	ConsoleInput in;
+	if (kp_flow_glue_active(&a->flow) || !console_on(a)) return 0;
+	memset(&in, 0, sizeof in);
+	in.kind = CONSOLE_GROUP;
+	in.lx = x;
+	in.ly = y;
+	console(a, &in);
+	return in.target;
+}
+
 static int touch_placing(void *ud)
 {
 	KpApp *a = (KpApp *)ud;
@@ -258,7 +287,13 @@ static int touch_placing(void *ud)
 static int touch_anchor(void *ud, int32_t *x, int32_t *y)
 {
 	KpApp *a = (KpApp *)ud;
-	return touch_placing(ud) && kp_ui_placement_take_anchor(a->flow.view.ui, x, y) && a->touch_mode;
+	double zoom = kp_flow_zoom(&a->flow);
+	if (!touch_placing(ud) || !kp_ui_placement_take_anchor(a->flow.view.ui, x, y)) return 0;
+	if (zoom != 1) { /* the view's pixel on the logical screen */
+		*x = (int32_t)((*x + 0.5) * zoom);
+		*y = (int32_t)((*y + 0.5) * zoom);
+	}
+	return a->touch_mode;
 }
 
 static void touch_mouse(void *ud, int event, int32_t x, int32_t y) { point((KpApp *)ud, event, x, y); }
@@ -282,9 +317,15 @@ static void touch_pan(void *ud, int32_t dx, int32_t dy)
 {
 	KpApp *a = (KpApp *)ud;
 	if (kp_flow_glue_active(&a->flow) || !console_on(a)) return;
-	a->flow.view.cam_x -= dx;
-	a->flow.view.cam_y -= dy;
+	kp_hud_pan(&a->flow.view.hud, dx, dy, &a->flow.view.cam_x, &a->flow.view.cam_y);
 	kp_flow_clamp_camera(&a->flow);
+}
+
+static void touch_zoom(void *ud, double factor, double x, double y)
+{
+	KpApp *a = (KpApp *)ud;
+	if (kp_flow_glue_active(&a->flow) || !console_on(a)) return;
+	kp_flow_zoom_by(&a->flow, factor, x, y);
 }
 
 static int32_t touch_list(void *ud, int32_t x, int32_t y)
@@ -316,11 +357,14 @@ void kp_input_init(KpApp *a)
 	host.ud = a;
 	host.target = touch_target;
 	host.placing = touch_placing;
+	host.attack = touch_attack;
+	host.group = touch_group;
 	host.anchor = touch_anchor;
 	host.mouse = touch_mouse;
 	host.cancel = touch_cancel;
 	host.aim = touch_aim;
 	host.pan = touch_pan;
+	host.zoom = touch_zoom;
 	host.button = touch_button;
 	host.list = touch_list;
 	host.scroll = touch_scroll;

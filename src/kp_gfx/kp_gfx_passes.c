@@ -792,9 +792,9 @@ static void window(KpGfx *g, int prog, int32_t lo, int32_t hi, int32_t layer, in
 }
 
 /* The fog's constants of a pass: the map pixel of the view's top-left, the view's height, the level map's blocks. */
-static void fog_uniforms(KpGfx *g, int prog, int32_t world_h)
+static void fog_uniforms(KpGfx *g, int prog, float world_h)
 {
-	kp_gb_uniform(g->b, prog, KP_U_FOG, g->fog_map[0], g->fog_map[1], (float)world_h, 0);
+	kp_gb_uniform(g->b, prog, KP_U_FOG, g->fog_map[0], g->fog_map[1], world_h, 0);
 	kp_gb_uniform(g->b, prog, KP_U_FOG_ORIGIN, g->fog_origin[0], g->fog_origin[1], g->fog_origin[2], g->fog_origin[3]);
 }
 
@@ -890,7 +890,7 @@ static void draw_fog(KpGfx *g)
 		{ KP_S_FOG_LEVELS, KP_TEX_FOG_LEVELS }, { KP_S_FOG_DARK, KP_TEX_FOG_DARK } };
 	kp_gb_copy(g->b, KP_TARGET_INDEX, KP_TARGET_DEST);
 	kp_gb_bind(g->b, KP_TARGET_INDEX, 0, 0, g->world_w, g->world_h);
-	fog_uniforms(g, KP_PROG_FOG, g->world_h);
+	fog_uniforms(g, KP_PROG_FOG, (float)g->world_h);
 	kp_gb_draw(g->b, KP_PROG_FOG, FULLSCREEN, FOG, 3, KP_DEPTH_OFF, 0);
 }
 
@@ -972,8 +972,11 @@ static void draw_hd_world(KpGfx *g, const KpGfxFrame *f)
 	static const KpGfxBinding FOG[1] = { { KP_S_FOG_LEVELS, KP_TEX_FOG_LEVELS } };
 	static const int FAMILIES[3] = { KP_FAMILY_OVERWRITE, KP_FAMILY_DEST, KP_FAMILY_DISTORT };
 	const KpPlan *plan = frame_plan(f);
-	float s = world_scale(g), sd = g->sd_scale > 0 ? 1.0f : 0.0f;
-	int dark = g->sd_scale > 0 && g->fog && !g->fog_smooth, ground = g->sd_scale > 0 ? g->terrain : g->hd_terrain, k;
+	/* zoomed, the target shows fewer or more map pixels at the same size: zs of its pixels a map pixel; the art's own
+	 * scale stays s. The original's fog per fragment reads the art's scale, so the smooth one stands in for it. */
+	float zoom = f->zoom > 0 ? (float)f->zoom : 1.0f, s = world_scale(g), zs = s * zoom;
+	float view_w = (float)f->world_w / zoom, view_h = (float)f->world_h / zoom, sd = g->sd_scale > 0 ? 1.0f : 0.0f;
+	int dark = g->sd_scale > 0 && g->fog && !g->fog_smooth && zoom == 1.0f, ground = g->sd_scale > 0 ? g->terrain : g->hd_terrain, k;
 	int32_t tw, th;
 	hd_target_size(g, f, 1, &tw, &th);
 	kp_gb_bind(g->b, KP_TARGET_HD, 0, 0, tw, th);
@@ -981,25 +984,25 @@ static void draw_hd_world(KpGfx *g, const KpGfxFrame *f)
 	if (ground) {
 		/* without the HD terrain (the original's art) its slots a row, rows a layer and tile size are not read: kept
 		 * nonzero */
-		kp_gb_uniform(g->b, KP_PROG_HD_TERRAIN, KP_U_TERRAIN, (float)f->cam_x, (float)f->cam_y, (float)f->world_h, 0);
+		kp_gb_uniform(g->b, KP_PROG_HD_TERRAIN, KP_U_TERRAIN, (float)f->cam_x, (float)f->cam_y, view_h, 0);
 		kp_gb_uniform(g->b, KP_PROG_HD_TERRAIN, KP_U_HD_ATLAS, (float)(g->hd_columns > 0 ? g->hd_columns : 1),
 			(float)(g->hd_rows > 0 ? g->hd_rows : 1), 0, 0);
 		kp_gb_uniform(g->b, KP_PROG_HD_TERRAIN, KP_U_TERRAIN_SIZE, (float)g->map_w, (float)g->map_h,
-			(float)(g->hd_tile > 0 ? g->hd_tile : KP_WORLD_TILE), s);
+			(float)(g->hd_tile > 0 ? g->hd_tile : KP_WORLD_TILE), zs);
 		kp_gb_uniform(g->b, KP_PROG_HD_TERRAIN, KP_U_WATER, (float)fmod(f->time, KP_HD_WATER_PERIOD),
 			g->hd_terrain && g->hd_water && g->hd_normals && g->water_on ? 1.0f : 0.0f, (float)g->hd_normal_frames[0],
 			(float)g->hd_normal_frames[1]);
 		kp_gb_uniform(g->b, KP_PROG_HD_TERRAIN, KP_U_ART, sd, (float)g->sheet_columns, dark ? 1.0f : 0.0f,
 			(float)g->edge_base);
-		fog_uniforms(g, KP_PROG_HD_TERRAIN, f->world_h);
+		fog_uniforms(g, KP_PROG_HD_TERRAIN, view_h);
 		kp_gb_draw(g->b, KP_PROG_HD_TERRAIN, FULLSCREEN, TERRAIN, 11, KP_DEPTH_OFF, 0);
 	}
 	if (g->world) {
-		kp_gb_uniform(g->b, KP_PROG_HD_IMAGES, KP_U_VIEW, (float)f->cam_x, (float)(KP_WORLD_TOP - f->cam_y - f->world_h),
-			(float)f->world_w, (float)f->world_h);
+		kp_gb_uniform(g->b, KP_PROG_HD_IMAGES, KP_U_VIEW, (float)f->cam_x, (float)(KP_WORLD_TOP - f->cam_y) - view_h, view_w,
+			view_h);
 		kp_gb_uniform(g->b, KP_PROG_HD_IMAGES, KP_U_ART, sd, 0, dark ? 1.0f : 0.0f, 0);
 		hd_light_uniform(g, f);
-		fog_uniforms(g, KP_PROG_HD_IMAGES, f->world_h);
+		fog_uniforms(g, KP_PROG_HD_IMAGES, view_h);
 		kp_gb_blend_premultiplied(g->b);
 		for (k = 0; k < 3; k++) {
 			/* window.w: 0 the overwriting family (virtual frames), 2 every layer of the others */
@@ -1011,8 +1014,8 @@ static void draw_hd_world(KpGfx *g, const KpGfxFrame *f)
 		kp_gb_blend(g->b, 0);
 	}
 	if (g->fog && !dark) {
-		fog_uniforms(g, KP_PROG_HD_FOG, f->world_h);
-		kp_gb_uniform(g->b, KP_PROG_HD_FOG, KP_U_HD, s, 0, 0, 0);
+		fog_uniforms(g, KP_PROG_HD_FOG, view_h);
+		kp_gb_uniform(g->b, KP_PROG_HD_FOG, KP_U_HD, zs, 0, 0, 0);
 		kp_gb_blend_premultiplied(g->b);
 		kp_gb_draw(g->b, KP_PROG_HD_FOG, FULLSCREEN, FOG, 1, KP_DEPTH_OFF, 0);
 		kp_gb_blend(g->b, 0);

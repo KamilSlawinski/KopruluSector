@@ -80,8 +80,9 @@ static void host_world_frame(void *ctx, int ticks, int restart)
 	}
 	kp_world_frame(a, ticks);
 	if (a->flags.fog) {
-		kp_fog_layer_update(&a->world.fog, f->game.session->g, f->view.cam_x, f->view.cam_y, f->screen.world_w,
-			f->screen.world_h);
+		int32_t w, h;
+		kp_flow_view_size(f, kp_flow_zoom(f), &w, &h);
+		kp_fog_layer_update(&a->world.fog, f->game.session->g, f->view.cam_x, f->view.cam_y, w, h);
 		kp_gfx_fog(a->gfx, &a->world.fog, a->data.palettes.tilesets[a->world.mission->tileset & 7].dark);
 	} else {
 		kp_gfx_fog(a->gfx, NULL, NULL);

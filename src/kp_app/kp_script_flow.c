@@ -447,11 +447,16 @@ static void view_size(const KpFlow *f, int32_t *w, int32_t *h)
 {
 	if (f->view.hud_on) {
 		kp_hud_view_size(f->screen.world_w, f->screen.world_h, w, h);
+		*w = (int32_t)(*w / kp_flow_zoom(f)); /* in map pixels */
+		*h = (int32_t)(*h / kp_flow_zoom(f));
 	} else {
 		*w = f->screen.world_w;
 		*h = f->screen.world_h;
 	}
 }
+
+/* A map pixel's place in the view on the logical screen (the zoom's). */
+static int32_t screen_at(const KpFlow *f, int64_t v) { return (int32_t)((double)v * kp_flow_zoom(f)); }
 
 /* The game's values: its game, NULL with why when there is none. */
 static KpGame *game_of(const KpFlow *f, char *why, size_t size)
@@ -793,8 +798,8 @@ int kp_script_flow_point(const KpFlow *f, const KpScriptRun *run, const KpScript
 			snprintf(why, size, "no game");
 			return -1;
 		}
-		*x = (int32_t)(p->x - f->view.cam_x);
-		*y = (int32_t)(p->y - f->view.cam_y);
+		*x = screen_at(f, p->x - f->view.cam_x);
+		*y = screen_at(f, p->y - f->view.cam_y);
 		break;
 	case KP_SCRIPT_AT_CONTROL:
 		if (control_point(f, p, x, y, why, size) != 0) return -1;
@@ -803,8 +808,8 @@ int kp_script_flow_point(const KpFlow *f, const KpScriptRun *run, const KpScript
 		break;
 	case KP_SCRIPT_AT_CENTER:
 		view_size(f, &vw, &vh);
-		*x = vw / 2 + p->x;
-		*y = vh / 2 + p->y;
+		*x = screen_at(f, vw / 2) + p->x;
+		*y = screen_at(f, vh / 2) + p->y;
 		break;
 	case KP_SCRIPT_AT_VIEW: /* 100% is the last pixel */
 		*x = (int32_t)((int64_t)f->screen.world_w * p->x / 100);
@@ -819,14 +824,14 @@ int kp_script_flow_point(const KpFlow *f, const KpScriptRun *run, const KpScript
 			return -1;
 		}
 		if ((n = picked(run, f->game.session->g, p->name, why, size)) == 0) return -1;
-		*x = (int32_t)(kp_unit_get_x(f->game.session->g, n) - f->view.cam_x);
-		*y = (int32_t)(kp_unit_get_y(f->game.session->g, n) - f->view.cam_y);
+		*x = screen_at(f, kp_unit_get_x(f->game.session->g, n) - f->view.cam_x);
+		*y = screen_at(f, kp_unit_get_y(f->game.session->g, n) - f->view.cam_y);
 		if (p->kind == KP_SCRIPT_AT_UNIT) {
 			*x += p->x;
 			*y += p->y;
 		} else {
 			view_size(f, &vw, &vh);
-			*x = *x + p->x >= vw - BESIDE_EDGE ? *x - p->x : *x + p->x;
+			*x = *x + p->x >= screen_at(f, vw) - BESIDE_EDGE ? *x - p->x : *x + p->x;
 		}
 		break;
 	case KP_SCRIPT_AT_PAD:
@@ -931,11 +936,12 @@ int kp_script_flow_select(KpFlow *f, const KpScriptStep *step, int32_t box[4], c
 		return -1;
 	}
 	/* the camera on it as the HD check placed it: the logical screen's centre */
-	f->view.cam_x = kp_unit_get_x(g, n) - f->screen.world_w / 2;
-	f->view.cam_y = kp_unit_get_y(g, n) - f->screen.world_h / 2;
+	kp_flow_view_size(f, kp_flow_zoom(f), &x, &y);
+	f->view.cam_x = kp_unit_get_x(g, n) - x / 2;
+	f->view.cam_y = kp_unit_get_y(g, n) - y / 2;
 	kp_flow_clamp_camera(f);
-	x = (int32_t)(kp_unit_get_x(g, n) - f->view.cam_x);
-	y = (int32_t)(kp_unit_get_y(g, n) - f->view.cam_y);
+	x = screen_at(f, kp_unit_get_x(g, n) - f->view.cam_x);
+	y = screen_at(f, kp_unit_get_y(g, n) - f->view.cam_y);
 	box[0] = x - r;
 	box[1] = y - r;
 	box[2] = x + r;
@@ -957,7 +963,7 @@ static int64_t own_unit(KpFlow *f)
 			|| y >= vh - PICK_MARGIN) {
 			continue;
 		}
-		if (f->view.hud_on && kp_hud_pad_at(&f->view.hud, (int32_t)x, (int32_t)y) >= 0) continue;
+		if (f->view.hud_on && kp_hud_pad_at(&f->view.hud, screen_at(f, x), screen_at(f, y)) >= 0) continue;
 		if (kp_ui_pick_unit(f->view.ui, (int32_t)kp_unit_get_x(g, n), (int32_t)kp_unit_get_y(g, n)) != n) continue;
 		dd = (x - vw / 2) * (x - vw / 2) + (y - vh / 2) * (y - vh / 2);
 		if (dd < best_d) {

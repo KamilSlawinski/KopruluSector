@@ -55,7 +55,8 @@ const uint8_t *kp_ui_force_name(KpUi *ui, int64_t force)
 /* The lines' columns: the original's 640, or a narrower game view's */
 static int32_t columns(const KpUi *ui)
 {
-	return ui->view_w > 0 && ui->view_w < KP_UI_SCREEN_W ? ui->view_w : KP_UI_SCREEN_W;
+	int32_t w = ui->canvas_view_w > 0 ? ui->canvas_view_w : ui->view_w; /* a zoom narrows the map's view, not the lines */
+	return w > 0 && w < KP_UI_SCREEN_W ? w : KP_UI_SCREEN_W;
 }
 
 /* How far the lines move left of the original's columns */

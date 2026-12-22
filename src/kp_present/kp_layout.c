@@ -101,6 +101,17 @@ void kp_layout_minimum(int32_t win_w, int32_t win_h, int fixed, int32_t *min_w, 
 	*min_h = KP_LAYOUT_MIN_H;
 }
 
+void kp_layout_limit_scale(int32_t win_w, int32_t win_h, double max_scale, int32_t *min_w, int32_t *min_h)
+{
+	double w, h;
+	if (max_scale <= 0) return;
+	/* rounded down: the fit stays at max_scale or a hair over, so a whole one is not floored to the one below */
+	w = floor(win_w / max_scale);
+	h = floor(win_h / max_scale);
+	if (w > *min_w) *min_w = (int32_t)w;
+	if (h > *min_h) *min_h = (int32_t)h;
+}
+
 void kp_layout_screen(int32_t win_w, int32_t win_h, int mode, int fixed, int32_t min_w, int32_t min_h, int *mode_out,
 	double *scale, int32_t *w, int32_t *h)
 {

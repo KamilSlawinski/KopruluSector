@@ -1022,6 +1022,10 @@ void kp_layout_screen(int32_t win_w, int32_t win_h, int mode, int fixed, int32_t
 void kp_layout_picture(int fixed, int32_t full_w, int32_t full_h, const int32_t safe[4], int32_t picture[4]);
 /* The smallest logical screen of a window (a fixed screen: always 640 x 480). */
 void kp_layout_minimum(int32_t win_w, int32_t win_h, int fixed, int32_t *min_w, int32_t *min_h);
+/* That smallest screen raised so that a game's scale stays at max_scale or under (window pixels per logical pixel; 0: no
+ * limit): a large screen shows more of the map in place of larger pixels. A window too small for the layout at that
+ * scale keeps the layout's minimum. */
+void kp_layout_limit_scale(int32_t win_w, int32_t win_h, double max_scale, int32_t *min_w, int32_t *min_h);
 /* The layout of a screen w wide: by its width with the console's pieces (edges: without their ornaments), without them
  * the arrangements of the original's art, which has nothing to close a gap with. */
 int kp_layout_choose(int32_t w, int pieces, int edges);

@@ -42,6 +42,10 @@
 #if defined(__EMSCRIPTEN__) || defined(SDL_PLATFORM_IOS)
 #define KP_DISPLAY_LOOP 1 /* the display calls SDL_AppIterate */
 #endif
+#if defined(SDL_PLATFORM_IOS)
+/* An iPad's points per logical pixel in a game (ADR 0014 point 7): its larger screen shows more of the map */
+#define KP_TABLET_POINTS 1.0
+#endif
 #define KP_FRAME_SLACK_S 0.002 /* a display's beat a little early still draws: a timer's limit would lose a whole frame */
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(__EMSCRIPTEN__)
 #define KP_WINDOW_HIDES 0 /* a phone's or a page's window is the screen: --headless means nothing there */
@@ -193,6 +197,8 @@ static void usage_flags(KpAppFlags *f, int argc, char **argv)
 			const char *m = argv[++k];
 			f->scale_mode = strcmp(m, "integer") == 0 ? KP_SCALE_INTEGER : strcmp(m, "sharp") == 0 ? KP_SCALE_SHARP
 				: KP_SCALE_AUTO;
+		} else if (strcmp(s, "--max-scale") == 0 && next) {
+			f->max_scale = atof(argv[++k]);
 		} else if (strncmp(s, "--", 2) == 0) {
 			/* said, not refused: a removed flag (a check that is a script now) or one without its value would
 			 * otherwise start a plain game with nothing saying why */
@@ -254,6 +260,10 @@ static void window_size(KpApp *a)
 	a->flow.screen.full_w = pw > 0 ? pw : 1;
 	a->flow.screen.full_h = ph > 0 ? ph : 1;
 	a->density = w > 0 ? (float)pw / (float)w : 1.0f;
+	a->flow.screen.max_scale = a->flags.max_scale;
+#if defined(SDL_PLATFORM_IOS)
+	if (a->flags.max_scale <= 0 && SDL_IsTablet()) a->flow.screen.max_scale = a->density * KP_TABLET_POINTS;
+#endif
 	a->flow.screen.safe_w = a->flow.screen.full_w;
 	a->flow.screen.safe_h = a->flow.screen.full_h;
 	a->flow.screen.safe_x = a->flow.screen.safe_y = 0;

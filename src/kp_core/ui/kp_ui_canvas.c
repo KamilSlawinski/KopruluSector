@@ -6,6 +6,7 @@
 #include "kp_int.h"
 #include "kp_kpf.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -787,9 +788,12 @@ int kp_ui_game_view_active(const KpUi *ui)
 		|| ui->placement.shown[0] || ui->placement.shown[1];
 }
 
+/* A coordinate of the game view on its canvas (kp_ui_set_view_zoom). */
+static int32_t zoomed(int32_t v, double zoom) { return zoom == 1 ? v : (int32_t)floor(v * zoom); }
+
 /* DrawCommandMarker 0x418be0: the marker sprite's images, tail to head (DrawSprite 0x415a80), at the places
  * RefreshImageScreenPositions 0x415750 gives them; the marker's image has no player colours and is never mirrored. */
-static void draw_marker(KpUi *ui, KpUiCanvas *c, const int32_t clip[4], int32_t x, int32_t y)
+static void draw_marker(KpUi *ui, KpUiCanvas *c, const int32_t clip[4], int32_t x, int32_t y, double zoom)
 {
 	const KpImages *w = ui->game->w;
 	const KpUiFile *f = kp_ui_file(ui->grps, ui->grp_count, MARKER_GRP);
@@ -803,25 +807,33 @@ static void draw_marker(KpUi *ui, KpUiCanvas *c, const int32_t clip[4], int32_t 
 		if ((w->img.flags[i] & KP_F_HIDDEN) != 0 || frame < 0 || frame >= frames) continue;
 		rec = f->data + 6 + 8 * (size_t)frame;
 		if ((size_t)(rec - f->data) + 8 > f->size) continue;
-		left = kp_s16((uint32_t)w->spr.x[s]) + w->img.xoff[i] + rec[0] - (f->data[2] | f->data[3] << 8) / 2;
-		top = kp_s16((uint32_t)w->spr.y[s]) + w->img.yoff[i] + rec[1] - (f->data[4] | f->data[5] << 8) / 2;
-		grp_frame_view(ui, c, clip, f, frame, x + left - ui->input.screen_x, y + top - ui->input.screen_y);
+		/* a zoomed view moves the marker with its point and leaves its size */
+		left = zoomed(kp_s16((uint32_t)w->spr.x[s]) - ui->input.screen_x, zoom) + w->img.xoff[i] + rec[0]
+			- (f->data[2] | f->data[3] << 8) / 2;
+		top = zoomed(kp_s16((uint32_t)w->spr.y[s]) - ui->input.screen_y, zoom) + w->img.yoff[i] + rec[1]
+			- (f->data[4] | f->data[5] << 8) / 2;
+		grp_frame_view(ui, c, clip, f, frame, x + left, y + top);
 	}
 }
 
 /* The placement's screen layers 4 then 3 (DrawPlacementLayer 0x47d200: BlitTransparent 0x4cf5e0 clipped to the game
  * view). */
-static void draw_placement(const KpUi *ui, KpUiCanvas *c, const int32_t clip[4], int32_t x, int32_t y)
+static void draw_placement(const KpUi *ui, KpUiCanvas *c, const int32_t clip[4], int32_t x, int32_t y, double zoom)
 {
 	int k;
 	for (k = 1; k >= 0; k--) {
 		const KpUiSurface *b = &ui->placement.bitmap[k];
-		int32_t i, j;
+		int32_t i, j, l, t, r, e;
 		if (!ui->placement.shown[k] || b->pixels == NULL) continue;
-		for (j = 0; j < b->h; j++) {
-			for (i = 0; i < b->w; i++) {
-				uint8_t v = b->pixels[(size_t)j * (size_t)b->w + (size_t)i];
-				if (v != 0) put_view(c, clip, x + ui->placement.x[k] + i, y + ui->placement.y[k] + j, v);
+		l = zoomed(ui->placement.x[k], zoom); /* the canvas's pixels the preview covers, each its map pixel's */
+		t = zoomed(ui->placement.y[k], zoom);
+		r = zoomed(ui->placement.x[k] + b->w, zoom);
+		e = zoomed(ui->placement.y[k] + b->h, zoom);
+		for (j = 0; j < e - t; j++) {
+			for (i = 0; i < r - l; i++) {
+				size_t row = (size_t)((int64_t)j * b->h / (e - t)), column = (size_t)((int64_t)i * b->w / (r - l));
+				uint8_t v = b->pixels[row * (size_t)b->w + column];
+				if (v != 0) put_view(c, clip, x + l + i, y + t + j, v);
 			}
 		}
 	}
@@ -830,20 +842,22 @@ static void draw_placement(const KpUi *ui, KpUiCanvas *c, const int32_t clip[4],
 void kp_ui_canvas_game_view(KpUi *ui, KpUiCanvas *c, int32_t x, int32_t y)
 {
 	const KpUiInput *p = &ui->input;
+	double zoom = ui->view_zoom > 0 ? ui->view_zoom : 1;
 	int32_t clip[4];
 	c->seq++;
 	if (ui->game == NULL) return;
 	clip[0] = x;
 	clip[1] = y;
-	clip[2] = x + ui->view_w;
-	clip[3] = y + ui->view_h;
+	clip[2] = x + zoomed(ui->view_w, zoom);
+	clip[3] = y + zoomed(ui->view_h, zoom);
 	/* DrawDragBox 0x4bcc40: an active box while a mouse button is down (with none it ended, kp_ui_game_view_update) */
 	if (p->box && p->mouse_state != 0) {
-		outline_view(c, clip, x + p->box_left, y + p->box_top, x + p->box_right, y + p->box_bottom,
+		outline_view(c, clip, x + zoomed(p->box_left, zoom), y + zoomed(p->box_top, zoom),
+			x + zoomed(p->box_right, zoom), y + zoomed(p->box_bottom, zoom),
 			ui->ui_colours[COLOUR_DRAG_BOX]);
 	}
-	if (kp_scalar(ui->game, KP_ORDER_MARKER) != 0) draw_marker(ui, c, clip, x, y);
-	draw_placement(ui, c, clip, x, y);
+	if (kp_scalar(ui->game, KP_ORDER_MARKER) != 0) draw_marker(ui, c, clip, x, y, zoom);
+	draw_placement(ui, c, clip, x, y, zoom);
 }
 
 /* A translucent texel's index over the world: the index-space pass maps the world's index through the blend row and

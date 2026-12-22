@@ -415,6 +415,7 @@ the settings for one run:
 | `--gfx auto\|gl\|gpu` | the drawing's API: OpenGL, or SDL_GPU (Metal on macOS, Vulkan on Windows and Linux); `auto` is SDL_GPU on macOS and OpenGL elsewhere, and the video options' Renderer switches it at their OK (the window made anew); a software Vulkan device (lavapipe) only under `--gfx gpu` ([ADR 0028](docs/adr/0028-sdl-gpu-backend.md)) |
 | `--gfx-debug` | SDL_GPU's checks of every call (slower) |
 | `--scale-mode integer\|sharp` | how the picture is scaled to the window |
+| `--max-scale F` | at most `F` screen pixels for one of the original's in a game: a smaller number shows more of the map (an iPad's default is its points, 2) |
 | `--console edges\|ornaments` | the console's shape on wide screens |
 | `--no-vsync` | turns vertical sync off |
 | `--lan-port PORT` | the local network's UDP port (default 6111, the original's; the next port is used too) |

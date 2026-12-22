@@ -74,6 +74,54 @@ void kp_hud_keep_focus(int32_t ow, int32_t oh, int32_t nw, int32_t nh, int64_t *
 	*y += kp_floor_div(ovh - nvh, 2);
 }
 
+double kp_hud_zoom(const KpHud *h) { return h->zoom > 0 ? h->zoom : 1; }
+
+/* A logical coordinate of the game view in the interface's view. */
+static int32_t to_view(const KpHud *h, int32_t v) { return kp_hud_zoom(h) == 1 ? v : (int32_t)floor(v / kp_hud_zoom(h)); }
+
+static void set_view(const KpHud *h, int32_t w, int32_t hh)
+{
+	int32_t vw, vh;
+	kp_hud_view_size(w, hh, &vw, &vh);
+	kp_ui_set_view_zoom(h->ui, vw, vh, kp_hud_zoom(h));
+}
+
+/* The view's top-left moved by map pixels, the fraction kept for the next move. */
+static void move_view(double by, double *rest, int64_t *cam)
+{
+	double whole = floor(by + *rest);
+	*rest += by - whole;
+	*cam += (int64_t)whole;
+}
+
+void kp_hud_pan(KpHud *h, int32_t dx, int32_t dy, int64_t *cam_x, int64_t *cam_y)
+{
+	move_view(-dx / kp_hud_zoom(h), &h->zoom_x, cam_x);
+	move_view(-dy / kp_hud_zoom(h), &h->zoom_y, cam_y);
+}
+
+int kp_hud_zoom_by(KpHud *h, double factor, double lx, double ly, int32_t w, int32_t hh, int64_t map_w, int64_t map_h,
+	int64_t *cam_x, int64_t *cam_y)
+{
+	double before = kp_hud_zoom(h), least = KP_HUD_ZOOM_MIN, after;
+	int32_t vw, vh;
+	kp_hud_view_size(w, hh, &vw, &vh);
+	if (map_w > 0 && (double)vw / (double)map_w > least) least = (double)vw / (double)map_w;
+	if (map_h > 0 && (double)vh / (double)map_h > least) least = (double)vh / (double)map_h;
+	if (least > 1) least = 1; /* a map smaller than the screen: as it was */
+	h->pinch = (h->pinch > 0 ? h->pinch : before) * factor;
+	if (h->pinch < least) h->pinch = least;
+	if (h->pinch > KP_HUD_ZOOM_MAX) h->pinch = KP_HUD_ZOOM_MAX;
+	after = fabs(h->pinch - 1) < KP_HUD_ZOOM_SNAP ? 1 : h->pinch;
+	if (after == before) return 0;
+	h->zoom = after;
+	move_view(lx / before - lx / after, &h->zoom_x, cam_x);
+	move_view(ly / before - ly / after, &h->zoom_y, cam_y);
+	if (after == 1) h->zoom_x = h->zoom_y = 0;
+	set_view(h, w, hh);
+	return 1;
+}
+
 int kp_hud_take_camera(KpUi *ui, int64_t *x, int64_t *y)
 {
 	if (!ui->input.camera_moved) return 0;
@@ -441,8 +489,8 @@ int kp_hud_frame(KpHud *h, int32_t w, int32_t hh, uint32_t now_ms, int steps, in
 	ui->now = now_ms;
 	kp_ui_tick(ui, now_ms);
 	idle(ui);
-	kp_hud_view_size(w, hh, &vw, &vh);
-	kp_ui_set_view(ui, vw, vh);
+	kp_hud_view_size(w, hh, &vw, &vh); /* the pad's; the interface's is the map's */
+	set_view(h, w, hh);
 	/* UpdateGameUi 0x445020 runs on each pass of GameLoop 0x4451f0, a step or none: a selection's snapshot is the next
 	 * pass's (a right click in the selection's tick, the group's key and the click at once, gives the order) */
 	for (k = 0; k < (steps > 0 ? steps : 1); k++) kp_ui_hud_frame(ui);
@@ -607,6 +655,8 @@ int kp_hud_touch_target(KpHud *h, int32_t lx, int32_t ly, int64_t cam_x, int64_t
 	if (kp_hud_pad_at(h, lx, ly) >= 0) return KP_TOUCH_BUTTON;
 	if (ping_at(h, lx, ly, &mx, &my)) return KP_TOUCH_PANEL_BUTTON; /* a slide is the minimap's drag */
 	if (h->has_composed && (panel_at(ui, h->canvas, lx, ly) >= 0 || on_console_art(h, lx, ly))) return KP_TOUCH_PANEL;
+	lx = to_view(h, lx);
+	ly = to_view(h, ly);
 	if (lx >= ui->view_w || ly >= ui->view_h) return KP_TOUCH_PANEL; /* below the game view */
 	kp_ui_set_screen(ui, (int32_t)cam_x, (int32_t)cam_y);
 	switch (kp_ui_touch_target(ui, lx, ly)) {
@@ -616,6 +666,18 @@ int kp_hud_touch_target(KpHud *h, int32_t lx, int32_t ly, int64_t cam_x, int64_t
 	case KP_UI_TOUCH_GHOST: return KP_TOUCH_GHOST;
 	default: return KP_TOUCH_SELECT;
 	}
+}
+
+int kp_hud_touch_attack(KpHud *h, int arm, int32_t lx, int32_t ly, int64_t cam_x, int64_t cam_y)
+{
+	return kp_hud_touch_target(h, lx, ly, cam_x, cam_y) == KP_TOUCH_ORDER
+		&& kp_ui_double_order(h->ui, arm, to_view(h, lx), to_view(h, ly));
+}
+
+int kp_hud_touch_group(KpHud *h, int32_t lx, int32_t ly, int64_t cam_x, int64_t cam_y)
+{
+	return kp_hud_touch_target(h, lx, ly, cam_x, cam_y) == KP_TOUCH_SELECT
+		&& kp_ui_select_group_at(h->ui, to_view(h, lx), to_view(h, ly));
 }
 
 int kp_hud_placing(const KpUi *ui) { return ui->game != NULL && kp_scalar(ui->game, KP_PLACEMENT_ACTIVE) == 1; }
@@ -669,6 +731,10 @@ void kp_hud_input(KpHud *h, int event, int32_t lx, int32_t ly, int64_t cam_x, in
 			h->gesture = d;
 		}
 		over = hud_point(h, d, lx, ly, &x, &y);
+	}
+	if (over >= 0) { /* the game view's point, on the map's pixels */
+		x = to_view(h, x);
+		y = to_view(h, y);
 	}
 	h->buttons = kp_hud_buttons(h->buttons, event);
 	if (h->buttons == 0) h->gesture = -2;

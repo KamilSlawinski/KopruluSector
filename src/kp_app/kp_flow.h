@@ -66,6 +66,7 @@ typedef struct {
 	int original_saves;
 	int play;              /* the mission in play mode (with the console) */
 	int scale_mode;        /* --scale-mode auto|integer|sharp */
+	double max_scale;      /* --max-scale F: a game's window pixels per logical pixel at most (0: the device's) */
 	int font_mode;         /* --font original|vector|auto (KP_VTEXT_*, KP_VIDEO_AUTO): the vector text of large scales */
 	int graphics;          /* --graphics original|hd2|hd|auto (KP_GRAPHICS_*, KP_VIDEO_AUTO): the world's art */
 	int hd_budget;         /* --hd-budget MB: the HD pages' slots' memory (0: KP_HD_BUDGET; streaming checks) */
@@ -202,6 +203,7 @@ typedef struct {
 	int32_t safe_x, safe_y, safe_w, safe_h;
 	int32_t full_w, full_h;
 	int32_t win_x, win_y, win_w, win_h;
+	double max_scale;       /* a game's largest scale (the host's: a tablet's, --max-scale); 0: the window's fit alone */
 	int mode;
 	double scale;
 	int32_t world_w, world_h;
@@ -441,6 +443,11 @@ int kp_flow_import_map(KpFlow *f, const char *name, const uint8_t *bytes, size_t
 /* A picked file's name as an import names its copy (kp_flow_import_replay without the free name's suffix). */
 void kp_flow_replay_import_name(const char *source, char *out, size_t size);
 void kp_flow_clamp_camera(KpFlow *f);
+/* The shown game's zoom (kp_hud_zoom), 1 with no console; the map pixels the logical screen shows at a zoom, a part
+ * of one a whole one; the view zoomed by factor around the logical point (lx, ly). */
+double kp_flow_zoom(const KpFlow *f);
+void kp_flow_view_size(const KpFlow *f, double zoom, int32_t *w, int32_t *h);
+void kp_flow_zoom_by(KpFlow *f, double factor, double lx, double ly);
 /* The picture's rectangle (win_x..win_h) for the screen shown: the safe area, or the whole drawable on a fixed screen. */
 void kp_flow_picture(KpFlow *f);
 /* --cine-play: the cinematics ids[0..n) at once, then the glue's main menu again (its music, which the movies

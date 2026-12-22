@@ -1,6 +1,7 @@
 /*
  * The touch layer's gestures (phase 10, ADR 0014; kp_touch.h). The thresholds follow the phones' own: a touch slop of
- * about 10 dp, a long press of 450 ms, a double tap within 400 ms and 24 dp of the first.
+ * about 10 dp, a long press of 450 ms, a double tap within 400 ms and 24 dp of the first (an order's 48 dp, its second tap
+ * sliding up to 24 dp: 24 dp are under 5 mm on an iPad, which a quick pair of taps misses).
  */
 #include "kp_touch.h"
 
@@ -64,6 +65,14 @@ static void remember(KpTouch *t, int kind, int was_second, double x, double y, u
 	t->last_ms = now_ms;
 }
 
+/* The press now down began as the second of a quick pair of order taps: in time from the first one's lift to this one's
+ * touch, and as far from it as a hand tapping a tablet lands (a double click's distance is a mouse's). */
+static int order_pair(const KpTouch *t)
+{
+	return t->has_last && t->last_kind == KP_TOUCH_ORDER && t->start_ms - t->last_ms <= KP_TOUCH_DOUBLE_MS
+		&& dist(t->last_x, t->last_y, t->start_x, t->start_y) <= KP_TOUCH_ORDER_DP * t->px_per_dp;
+}
+
 static void button(KpTouch *t, int moment, double x, double y)
 {
 	if (t->host.button) t->host.button(t->host.ud, moment, (int32_t)floor(x), (int32_t)floor(y));
@@ -78,6 +87,11 @@ static int finger_of(const KpTouch *t, int64_t id)
 	return -1;
 }
 
+/* What two fingers do. Moving them around never zooms, however their spread drifts on the way: whichever goes
+ * KP_TOUCH_PINCH_DP first decides, the middle a pan and the spread (more than the middle: a pinch about a resting finger
+ * moves the middle by half) a pinch, until a finger lifts. */
+enum { TWO_OPEN, TWO_PAN, TWO_PINCH };
+
 static void two_measure(const KpTouch *t, double *mx, double *my, double *spread)
 {
 	*mx = (t->finger[0].x + t->finger[1].x) / 2;
@@ -86,12 +100,21 @@ static void two_measure(const KpTouch *t, double *mx, double *my, double *spread
 }
 
 /* A game-view tap of kind at the point: a select tap is a left click (the second of a quick pair a double click), an
- * order a right click, an aim's tap a click there. */
+ * order a right click (the second of a quick pair the selection's Attack or Psi Storm, where the host has one there, and
+ * a click; the first one's order is given at once, so that a single tap waits for nothing), an aim's tap a click there. */
 static void tap(KpTouch *t, int kind, double x, double y, uint32_t now_ms)
 {
 	if (kind == KP_TOUCH_ORDER) {
-		click(t, KP_UI_RIGHT_DOWN, KP_UI_RIGHT_UP, x, y);
-		t->has_last = 0;
+		/* asked before the click, which ends a Shift for one click: Shift's taps queue orders and are no pair */
+		int32_t px = (int32_t)floor(x), py = (int32_t)floor(y);
+		int takes = t->host.attack && t->host.attack(t->host.ud, 0, px, py);
+		if (takes && order_pair(t) && t->host.attack(t->host.ud, 1, px, py)) {
+			click(t, KP_UI_LEFT_DOWN, KP_UI_LEFT_UP, x, y);
+			t->has_last = 0;
+		} else {
+			click(t, KP_UI_RIGHT_DOWN, KP_UI_RIGHT_UP, x, y);
+			remember(t, KP_TOUCH_ORDER, !takes, x, y, now_ms);
+		}
 	} else if (kind == KP_TOUCH_AIM) {
 		click(t, KP_UI_LEFT_DOWN, KP_UI_LEFT_UP, x, y);
 		t->has_last = 0;
@@ -138,6 +161,10 @@ static void second_finger(KpTouch *t)
 	t->has_last = 0;
 	two_measure(t, &t->mid_x, &t->mid_y, &t->spread);
 	t->rest_x = t->rest_y = 0;
+	t->two_x = t->mid_x;
+	t->two_y = t->mid_y;
+	t->two_kind = TWO_OPEN;
+	t->two_moved = 0;
 }
 
 static void down(KpTouch *t, int64_t id, double x, double y, uint32_t now_ms)
@@ -196,6 +223,40 @@ static void down(KpTouch *t, int64_t id, double x, double y, uint32_t now_ms)
 	}
 }
 
+/* The two fingers' moves since the last time: the view pans with their middle, a pinch zooms with their spread. Once a
+ * frame, not a move: the fingers' events come one after the other, and between a fast pan's two their spread is no
+ * pinch. */
+static void two_fingers(KpTouch *t)
+{
+	double mx, my, spread, dx, dy;
+	int32_t ix, iy;
+	if (!t->two_moved || t->state != KP_TOUCH_TWO || t->count != 2) return;
+	t->two_moved = 0;
+	two_measure(t, &mx, &my, &spread);
+	dx = mx - t->mid_x + t->rest_x;
+	dy = my - t->mid_y + t->rest_y;
+	ix = (int32_t)trunc(dx);
+	iy = (int32_t)trunc(dy);
+	t->rest_x = dx - ix;
+	t->rest_y = dy - iy;
+	if ((ix != 0 || iy != 0) && t->host.pan) t->host.pan(t->host.ud, ix, iy);
+	t->mid_x = mx;
+	t->mid_y = my;
+	if (t->two_kind == TWO_OPEN) {
+		double way = KP_TOUCH_PINCH_DP * t->px_per_dp, change = spread - t->spread;
+		double travel = hypot(mx - t->two_x, my - t->two_y);
+		if (fabs(change) >= way && fabs(change) > travel) {
+			t->two_kind = TWO_PINCH;
+			t->spread += change > 0 ? way : -way; /* the zoom begins here, without a jump by the way that decided */
+		} else if (travel >= way) {
+			t->two_kind = TWO_PAN;
+		}
+	}
+	if (t->two_kind != TWO_PINCH || spread <= 0) return;
+	if (t->host.zoom && t->spread > 0 && spread != t->spread) t->host.zoom(t->host.ud, spread / t->spread, mx, my);
+	t->spread = spread;
+}
+
 static void move(KpTouch *t, int64_t id, double x, double y)
 {
 	int k = finger_of(t, id);
@@ -207,7 +268,8 @@ static void move(KpTouch *t, int64_t id, double x, double y)
 		if (k == 0) mouse(t, KP_UI_MOUSE_MOVE, x, y);
 		break;
 	case KP_TOUCH_PRESS_VIEW:
-		if (dist(t->start_x, t->start_y, x, y) > KP_TOUCH_SLOP_DP * t->px_per_dp) {
+		/* a quick second tap slides more than a careful one: its box begins later */
+		if (dist(t->start_x, t->start_y, x, y) > (order_pair(t) ? KP_TOUCH_PAIR_SLOP_DP : KP_TOUCH_SLOP_DP) * t->px_per_dp) {
 			t->state = KP_TOUCH_BOX;
 			t->has_last = 0;
 			mouse(t, KP_UI_MOUSE_MOVE, t->start_x, t->start_y);
@@ -252,26 +314,9 @@ static void move(KpTouch *t, int64_t id, double x, double y)
 	case KP_TOUCH_AIMING:
 		aim_at(t, x, y);
 		break;
-	case KP_TOUCH_TWO: {
-		double mx, my, spread, dx, dy;
-		int32_t ix, iy;
-		if (t->count != 2) break;
-		two_measure(t, &mx, &my, &spread);
-		dx = mx - t->mid_x + t->rest_x;
-		dy = my - t->mid_y + t->rest_y;
-		ix = (int32_t)trunc(dx);
-		iy = (int32_t)trunc(dy);
-		t->rest_x = dx - ix;
-		t->rest_y = dy - iy;
-		if ((ix != 0 || iy != 0) && t->host.pan) t->host.pan(t->host.ud, ix, iy);
-		if (t->host.zoom && t->spread > 0 && spread > 0 && spread != t->spread) {
-			t->host.zoom(t->host.ud, spread / t->spread, mx, my);
-		}
-		t->mid_x = mx;
-		t->mid_y = my;
-		t->spread = spread;
+	case KP_TOUCH_TWO:
+		t->two_moved = 1; /* two_fingers, once a frame */
 		break;
-	}
 	default:
 		break;
 	}
@@ -281,6 +326,7 @@ static void up(KpTouch *t, int64_t id, double x, double y, uint32_t now_ms)
 {
 	int k = finger_of(t, id);
 	if (k < 0) return;
+	two_fingers(t); /* their moves before the lift */
 	t->finger[k].x = x;
 	t->finger[k].y = y;
 	if (t->count == 2) { /* one of two let go: the other does nothing more until it is let go too */
@@ -341,6 +387,7 @@ static void up(KpTouch *t, int64_t id, double x, double y, uint32_t now_ms)
 void kp_touch_frame(KpTouch *t, uint32_t now_ms)
 {
 	int kind;
+	two_fingers(t);
 	if (t->parked && t->state == KP_TOUCH_IDLE && !t->host.placing(t->host.ud)) park(t, 0, 0, 0); /* placed or cancelled */
 	if (!t->parked && t->state == KP_TOUCH_IDLE && t->host.anchor && t->host.placing(t->host.ud)) {
 		int32_t x, y;
@@ -354,10 +401,15 @@ void kp_touch_frame(KpTouch *t, uint32_t now_ms)
 		return;
 	}
 	if (t->state != KP_TOUCH_PRESS_VIEW || now_ms - t->start_ms < KP_TOUCH_LONG_MS) return;
-	/* the long press: the other one of the tap's two (an order where a tap selects, a selection where it orders) */
+	/* the long press: a unit's control group, else the other one of the tap's two (an order where a tap selects, a
+	 * selection where it orders) */
 	kind = t->host.target(t->host.ud, (int32_t)floor(t->start_x), (int32_t)floor(t->start_y));
 	t->state = KP_TOUCH_LONG;
 	t->has_last = 0;
+	if (kind == KP_TOUCH_SELECT && t->host.group
+		&& t->host.group(t->host.ud, (int32_t)floor(t->start_x), (int32_t)floor(t->start_y))) {
+		return;
+	}
 	if (kind == KP_TOUCH_SELECT) click(t, KP_UI_RIGHT_DOWN, KP_UI_RIGHT_UP, t->start_x, t->start_y);
 	else if (kind == KP_TOUCH_ORDER) click(t, KP_UI_LEFT_DOWN, KP_UI_LEFT_UP, t->start_x, t->start_y);
 }

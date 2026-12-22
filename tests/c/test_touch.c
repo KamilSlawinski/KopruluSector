@@ -23,6 +23,7 @@ typedef struct {
 	int anchor_waiting, anchor_x, anchor_y; /* a preview the interface put by itself, taken once */
 	int anchors;                            /* the times the layer asked */
 	int list_top, list_bottom, row_h;       /* a list that scrolls: its rows' height over these lines (0: none) */
+	int no_ground, arms;                    /* the points are no open ground; the times Attack was pressed */
 	int scrolled, scrolls, scroll_x, scroll_y; /* the rows it scrolled by, the calls, the last call's point */
 } Host;
 
@@ -50,6 +51,16 @@ static void mouse(void *ud, int event, int32_t x, int32_t y)
 	h->x[h->count] = x;
 	h->y[h->count] = y;
 	h->count++;
+}
+
+static int attack(void *ud, int arm, int32_t x, int32_t y)
+{
+	Host *h = (Host *)ud;
+	(void)x;
+	(void)y;
+	if (h->no_ground) return 0;
+	h->arms += arm;
+	return 1;
 }
 
 static void cancel(void *ud) { ((Host *)ud)->cancels++; }
@@ -126,6 +137,7 @@ static void start(KpTouch *t, Host *h, int kind)
 	host.placing = placing;
 	host.anchor = anchor;
 	host.mouse = mouse;
+	host.attack = attack;
 	host.cancel = cancel;
 	host.aim = aim;
 	host.pan = pan;
@@ -237,12 +249,140 @@ static void double_tap_selects_the_kind(KpT *T)
 	kp_touch_event(&t, KP_TOUCH_UP, 2, 306, 150, 1320);
 	kp_t_eq(T, h.events[4], KP_UI_LEFT_DOUBLE, "the second select tap is the double click");
 	h.kind = KP_TOUCH_ORDER;
+	h.no_ground = 1;
 	h.count = 0;
 	kp_touch_event(&t, KP_TOUCH_DOWN, 3, 306, 150, 1400);
 	kp_touch_event(&t, KP_TOUCH_UP, 3, 306, 150, 1450);
 	kp_touch_event(&t, KP_TOUCH_DOWN, 4, 306, 150, 1500);
 	kp_touch_event(&t, KP_TOUCH_UP, 4, 306, 150, 1550);
-	kp_t_eq(T, h.events[4], KP_UI_RIGHT_DOWN, "two order taps are two orders");
+	kp_t_eq(T, h.events[4], KP_UI_RIGHT_DOWN, "two order taps on a unit are two orders");
+}
+
+static void order_tap(KpTouch *t, double x, uint32_t at)
+{
+	kp_touch_event(t, KP_TOUCH_DOWN, 1, x, 150, at);
+	kp_touch_event(t, KP_TOUCH_UP, 1, x, 150, at + 50);
+}
+
+static int grouped, group_asks;
+static int group(void *ud, int32_t x, int32_t y)
+{
+	(void)ud;
+	(void)x;
+	(void)y;
+	group_asks++;
+	return grouped;
+}
+
+/* A long press where a tap selects asks for the unit's group first; with none it is the order it was. */
+static void long_press_selects_the_group(KpT *T)
+{
+	KpTouch t;
+	Host h;
+	start(&t, &h, KP_TOUCH_SELECT);
+	t.host.group = group;
+	grouped = 1;
+	group_asks = 0;
+	kp_touch_event(&t, KP_TOUCH_DOWN, 1, 100, 100, 1000);
+	kp_touch_frame(&t, 1000 + KP_TOUCH_LONG_MS);
+	kp_touch_frame(&t, 1100 + KP_TOUCH_LONG_MS);
+	kp_touch_event(&t, KP_TOUCH_UP, 1, 100, 100, 2000);
+	kp_t_ok(T, group_asks == 1 && h.count == 0, "the group once, no click");
+	grouped = 0;
+	kp_touch_event(&t, KP_TOUCH_DOWN, 1, 100, 100, 3000);
+	kp_touch_frame(&t, 3000 + KP_TOUCH_LONG_MS);
+	kp_touch_event(&t, KP_TOUCH_UP, 1, 100, 100, 4000);
+	kp_t_ok(T, group_asks == 2 && h.count == 3 && h.events[1] == KP_UI_RIGHT_DOWN, "no group: the order");
+	start(&t, &h, KP_TOUCH_ORDER);
+	t.host.group = group;
+	grouped = 1;
+	kp_touch_event(&t, KP_TOUCH_DOWN, 1, 100, 100, 5000);
+	kp_touch_frame(&t, 5000 + KP_TOUCH_LONG_MS);
+	kp_touch_event(&t, KP_TOUCH_UP, 1, 100, 100, 6000);
+	kp_t_ok(T, group_asks == 2 && h.count == 3, "not where a tap orders");
+}
+
+/* Two fingers to where they go, and the frame after. */
+static void two_to(KpTouch *t, double x1, double x2, uint32_t ms)
+{
+	kp_touch_event(t, KP_TOUCH_MOVE, 1, x1, 100, ms);
+	kp_touch_event(t, KP_TOUCH_MOVE, 2, x2, 100, ms);
+	kp_touch_frame(t, ms + 5);
+}
+
+/* Two fingers moving around only pan, however far their spread drifts; a pinch zooms (KP_TOUCH_PINCH_DP: 32 pixels). */
+static void pan_does_not_zoom(KpT *T)
+{
+	KpTouch t;
+	Host h;
+	start(&t, &h, KP_TOUCH_SELECT);
+	kp_touch_event(&t, KP_TOUCH_DOWN, 1, 100, 100, 1000);
+	kp_touch_event(&t, KP_TOUCH_DOWN, 2, 200, 100, 1010);
+	two_to(&t, 120, 230, 1020);
+	kp_t_ok(T, h.zoom == 1 && h.pan_x == 25, "a pan from its first move: %d", h.pan_x);
+	two_to(&t, 160, 280, 1040);
+	two_to(&t, 300, 500, 1060); /* the spread doubled on the way */
+	two_to(&t, 300, 600, 1080);
+	kp_t_ok(T, h.zoom == 1, "a pan stays one: %f", h.zoom);
+	kp_t_eq(T, h.pan_x, 300, "and goes on");
+	kp_touch_event(&t, KP_TOUCH_UP, 1, 300, 100, 1100);
+	kp_touch_event(&t, KP_TOUCH_UP, 2, 600, 100, 1110);
+	kp_touch_event(&t, KP_TOUCH_DOWN, 1, 100, 100, 2000);
+	kp_touch_event(&t, KP_TOUCH_DOWN, 2, 200, 100, 2010);
+	two_to(&t, 100, 230, 2020);
+	kp_t_ok(T, h.zoom == 1, "not a pinch yet");
+	two_to(&t, 100, 232, 2040);
+	kp_t_ok(T, fabs(h.zoom - 1) < 1e-9, "a pinch about a resting finger begins without a jump: %f", h.zoom);
+	two_to(&t, 100, 298, 2060);
+	kp_t_ok(T, fabs(h.zoom - 1.5) < 1e-9, "and zooms by the spread: %f", h.zoom);
+	two_to(&t, 100, 232, 2080);
+	kp_t_ok(T, fabs(h.zoom - 1) < 1e-9, "and back: %f", h.zoom);
+}
+
+/* The first tap's order goes at once; a quick second one on the open ground beside it is Attack and a click. */
+static void double_tap_on_the_ground_attacks(KpT *T)
+{
+	KpTouch t;
+	Host h;
+	static const int MOVE[] = { KP_UI_MOUSE_MOVE, KP_UI_RIGHT_DOWN, KP_UI_RIGHT_UP };
+	static const int ATTACK[] = { KP_UI_MOUSE_MOVE, KP_UI_LEFT_DOWN, KP_UI_LEFT_UP };
+	start(&t, &h, KP_TOUCH_ORDER);
+	order_tap(&t, 300, 1000);
+	kp_t_ok(T, events_are(&h, 0, 3, MOVE) && h.arms == 0, "the first tap orders at once");
+	order_tap(&t, 310, 1200);
+	kp_t_ok(T, events_are(&h, 3, 3, ATTACK) && h.arms == 1, "the second is Attack and a click");
+	order_tap(&t, 310, 1400);
+	kp_t_ok(T, events_are(&h, 6, 3, MOVE) && h.arms == 1, "a third is an order again");
+	order_tap(&t, 310, 1400 + 51 + KP_TOUCH_DOUBLE_MS);
+	kp_t_ok(T, events_are(&h, 9, 3, MOVE) && h.arms == 1, "a late one is an order");
+	order_tap(&t, 410, 2000); /* 100 pixels: past the 96 of 48 dp */
+	kp_t_ok(T, events_are(&h, 12, 3, MOVE) && h.arms == 1, "one elsewhere is an order");
+	h.no_ground = 1;
+	order_tap(&t, 410, 2200);
+	kp_t_ok(T, events_are(&h, 15, 3, MOVE) && h.arms == 1, "one on a unit is an order");
+	h.no_ground = 0;
+	order_tap(&t, 410, 2400);
+	kp_t_ok(T, events_are(&h, 18, 3, MOVE) && h.arms == 1, "nor does a unit's tap make the next one a second");
+}
+
+/* A quick pair as a hand gives it: the second tap well beside the first and sliding; a longer slide is a box. */
+static void double_order_tap_may_be_loose(KpT *T)
+{
+	KpTouch t;
+	Host h;
+	static const int ATTACK[] = { KP_UI_MOUSE_MOVE, KP_UI_LEFT_DOWN, KP_UI_LEFT_UP };
+	start(&t, &h, KP_TOUCH_ORDER);
+	order_tap(&t, 300, 1000);
+	kp_touch_event(&t, KP_TOUCH_DOWN, 1, 380, 150, 1050 + KP_TOUCH_DOUBLE_MS); /* 40 dp away, at the time's end */
+	kp_touch_event(&t, KP_TOUCH_MOVE, 1, 420, 150, 1500);                      /* 20 dp of a slide */
+	kp_touch_event(&t, KP_TOUCH_UP, 1, 420, 150, 1520);
+	kp_t_ok(T, h.count == 6 && events_are(&h, 3, 3, ATTACK) && h.arms == 1, "still the second of a pair");
+	order_tap(&t, 300, 3000);
+	kp_touch_event(&t, KP_TOUCH_DOWN, 1, 300, 150, 3200);
+	kp_touch_event(&t, KP_TOUCH_MOVE, 1, 360, 150, 3250); /* 30 dp */
+	kp_t_eq(T, t.state, KP_TOUCH_BOX, "a drag after an order is a box");
+	kp_touch_event(&t, KP_TOUCH_UP, 1, 360, 150, 3300);
+	kp_t_eq(T, h.arms, 1, NULL);
 }
 
 static void drag_is_the_box(KpT *T)
@@ -384,6 +524,7 @@ static void parked_preview_stays_through_a_pan(KpT *T)
 	kp_t_ok(T, h.ghost_x == 300 && h.ghost_y == 200, "back where it was: %d,%d", h.ghost_x, h.ghost_y);
 	kp_touch_event(&t, KP_TOUCH_MOVE, 1, 520, 420, 2020);
 	kp_touch_event(&t, KP_TOUCH_MOVE, 2, 620, 420, 2020);
+	kp_touch_frame(&t, 2025);
 	kp_t_eq(T, h.pan_x, 20, "the fingers pan");
 	kp_touch_event(&t, KP_TOUCH_UP, 2, 620, 420, 2030);
 	kp_touch_event(&t, KP_TOUCH_UP, 1, 520, 420, 2040);
@@ -441,11 +582,15 @@ static void second_finger_cancels_and_pans(KpT *T)
 	h.count = 0;
 	kp_touch_event(&t, KP_TOUCH_MOVE, 1, 160, 160, 1060);
 	kp_touch_event(&t, KP_TOUCH_MOVE, 2, 210, 110, 1060);
+	kp_t_eq(T, h.pan_x, 0, "once a frame");
+	kp_touch_frame(&t, 1070);
 	kp_t_eq(T, h.pan_x, 10, "the middle's way");
+	kp_t_ok(T, h.zoom == 1, "the fingers' events one after the other are no pinch");
 	kp_t_eq(T, h.pan_y, 10, NULL);
 	kp_t_eq(T, h.count, 0, "no mouse events");
 	kp_touch_event(&t, KP_TOUCH_MOVE, 2, 260, 110, 1080); /* the spread from (50, 50) at the touch to (100, 50) */
-	kp_t_ok(T, fabs(h.zoom - hypot(100, 50) / hypot(50, 50)) < 1e-9, "zoomed by the spread: %f", h.zoom);
+	kp_touch_frame(&t, 1090);
+	kp_t_ok(T, fabs(h.zoom - hypot(100, 50) / (hypot(50, 50) + 32)) < 1e-9, "zoomed by the spread: %f", h.zoom);
 	kp_touch_event(&t, KP_TOUCH_UP, 2, 260, 110, 1100);
 	kp_touch_event(&t, KP_TOUCH_MOVE, 1, 300, 300, 1120);
 	kp_touch_frame(&t, 4000);
@@ -623,6 +768,10 @@ static const KpTest TESTS[] = {
 	{ "tap_selects_or_orders", tap_selects_or_orders, 0 },
 	{ "long_press_does_the_other_one", long_press_does_the_other_one, 0 },
 	{ "double_tap_selects_the_kind", double_tap_selects_the_kind, 0 },
+	{ "double_tap_on_the_ground_attacks", double_tap_on_the_ground_attacks, 0 },
+	{ "double_order_tap_may_be_loose", double_order_tap_may_be_loose, 0 },
+	{ "long_press_selects_the_group", long_press_selects_the_group, 0 },
+	{ "pan_does_not_zoom", pan_does_not_zoom, 0 },
 	{ "drag_is_the_box", drag_is_the_box, 0 },
 	{ "aim_follows_and_clicks_at_the_lift", aim_follows_and_clicks_at_the_lift, 0 },
 	{ "placement_waits_for_a_tap_on_it", placement_waits_for_a_tap_on_it, 0 },

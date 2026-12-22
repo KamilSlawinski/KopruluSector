@@ -85,6 +85,8 @@ typedef struct {
 	int game_view, has_composed;
 	double scrolled_ms;
 	KpHudPad pad;
+	double zoom, pinch; /* the map's zoom (0: 1) and the fingers' (kp_hud_zoom_by: near 1 the map's is 1) */
+	double zoom_x, zoom_y; /* the fractions of a map pixel the view's moves left */
 } KpHud;
 
 #define KP_HUD_CONSOLE_ROWS 80 /* the original's game view is its screen less the console's 80 rows */
@@ -92,6 +94,18 @@ typedef struct {
 
 /* The game view of a w x h logical screen. */
 void kp_hud_view_size(int32_t w, int32_t h, int32_t *vw, int32_t *vh);
+/* The map's zoom (ADR 0014 point 5): the logical screen's pixels a map pixel, 1 at a game's start. The view then shows
+ * the logical screen's size over it, and the logical points of the game view are the interface's times it. */
+#define KP_HUD_ZOOM_MIN 0.5
+#define KP_HUD_ZOOM_MAX 2.0
+#define KP_HUD_ZOOM_SNAP 0.04 /* the fingers' zoom this near 1 is 1: the art's own pixels */
+double kp_hud_zoom(const KpHud *h);
+/* The view of a w x hh logical screen zoomed by factor around the logical point (lx, ly), whose map point stays under
+ * it, not farther out than the map_w x map_h map pixels fill; the caller clamps the view. 1 when the zoom changed. */
+int kp_hud_zoom_by(KpHud *h, double factor, double lx, double ly, int32_t w, int32_t hh, int64_t map_w, int64_t map_h,
+	int64_t *cam_x, int64_t *cam_y);
+/* The view's content moved by (dx, dy) logical pixels (the fingers' way); the caller clamps the view. */
+void kp_hud_pan(KpHud *h, int32_t dx, int32_t dy, int64_t *cam_x, int64_t *cam_y);
 /* The view's top-left (*x, *y) moved so that its centre stays where it was when the logical screen goes from ow x oh
  * to nw x nh (a rotation, a fold, a window resized; plan section 2.1), before the host clamps it to the map. */
 void kp_hud_keep_focus(int32_t ow, int32_t oh, int32_t nw, int32_t nh, int64_t *x, int64_t *y);
@@ -116,6 +130,10 @@ int kp_hud_frame(KpHud *h, int32_t w, int32_t hh, uint32_t now_ms, int steps, in
  * touch pad's, a ping on the minimap (a panel's button: a slide is the minimap's drag), a panel's or the console art's, else kp_ui_touch_target's answer for the game
  * view. */
 int kp_hud_touch_target(KpHud *h, int32_t lx, int32_t ly, int64_t cam_x, int64_t cam_y);
+/* kp_ui_double_order at the logical point with the view at (cam_x, cam_y): kp_touch.h's attack. */
+int kp_hud_touch_attack(KpHud *h, int arm, int32_t lx, int32_t ly, int64_t cam_x, int64_t cam_y);
+/* kp_ui_select_group_at at the logical point, if it is the game view's: kp_touch.h's group. */
+int kp_hud_touch_group(KpHud *h, int32_t lx, int32_t ly, int64_t cam_x, int64_t cam_y);
 /* Whether a building's placement goes on in the game. */
 int kp_hud_placing(const KpUi *ui);
 /* The virtual key a phone's Back is in a game: Escape where it closes or cancels something (a menu over the paused

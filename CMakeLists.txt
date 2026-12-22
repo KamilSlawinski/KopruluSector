@@ -530,7 +530,8 @@ if(KP_APP)
 		endif()
 		set_target_properties(koprulu PROPERTIES MACOSX_BUNDLE TRUE MACOSX_BUNDLE_GUI_IDENTIFIER ${KP_APP_ID}
 			MACOSX_BUNDLE_BUNDLE_NAME "Koprulu Sector" MACOSX_BUNDLE_SHORT_VERSION_STRING ${KP_APP_VERSION} MACOSX_BUNDLE_BUNDLE_VERSION 1
-			MACOSX_BUNDLE_INFO_PLIST ${KP_APP_DIR}/ios/Info.plist.in)
+			MACOSX_BUNDLE_INFO_PLIST ${KP_APP_DIR}/ios/Info.plist.in
+			XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2") # the iPhone and the iPad (UIDeviceFamily)
 	elseif(APPLE)
 		target_link_libraries(koprulu PRIVATE "-framework OpenGL")
 	elseif(WIN32)

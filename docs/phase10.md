@@ -4,7 +4,7 @@ Plan: phase 10, items 1 and 2 (touch UX; safe areas, DPI, rotation and split-scr
 - the touch layer translates gestures into the inputs the interface already takes and changes no rule (the oracles stay as they are);
 - a tap is a smart tap (select one's own unit, else order when one's own units are selected, else select); a long press does the other one;
 - buttons fire on the lift inside them, as in the original;
-- the world zooms in only, from 1× to 2×, as presentation;
+- the world zooms in only, from 1× to 2×, as presentation (since 2026-12-22 out to 0.5× too);
 - the cursor is hidden in the touch mode except while a target or a placement is aimed; no edge scroll.
 
 The optimisation items 3–6 of phase 10 are not part of this work; items 4 and 5 were audited on 2026-10-28 ([10G](#10g-pools-allocations-and-the-load-graph-audit)).
@@ -16,7 +16,7 @@ The optimisation items 3–6 of phase 10 are not part of this work; items 4 and 
 | 10.0 | ADR 0014, this tracker | done | `docs/adr/0014-touch-input-and-zoom.md`, `docs/phase10.md` |
 | 10A | The touch layer: finger events, input mode, smart tap, long press, box, aiming, two-finger pan, Android back | done on macOS ([10A](#10a-the-touch-layer)); the touch check passes on the Fold7's cover screen, the hand play is to come | `src/kp_app/kp_touch.{h,c}`, `src/kp_app/sdl/kp_app_input.c`, `kp_hud.c`, `kp_ui_input.c`, `tests/c/test_touch.c`, `test_hud.touch_taps_select_and_order` |
 | 10B | The overlay: control-group buttons (a folding column), sticky Shift | done on macOS ([10B](#10b-the-touch-pad)); reshaped after the Fold7's first play | `src/kp_core/ui/kp_ui_touch.c`, `src/kp_app/kp_hud.c` (`KpHudPad`), `kp_touch.c` (host buttons), `kp_present` (`KpCanvas.overlay`), `test_hud.touch_pad_assigns_and_recalls_groups`, `test_touch.host_button_taps_and_holds` |
-| 10C | The world's zoom (1×–2×, pinch) | | `src/kp_gfx/`, `src/kp_app/kp_hud.c` |
+| 10C | The world's zoom (0.5×–2×, pinch; 2026-12-22) | done, not run on a device | `src/kp_gfx/`, `src/kp_app/kp_hud.c` |
 | 10D | Touch layouts: console groups at a multiple of the scale by DPI, the large command card | | `src/kp_present/kp_layout.c`, `kp_canvas.c` |
 | 10E | Safe areas (cutouts, gesture zones), immersive mode, the iOS plist, the view's focus kept on resize and rotation | in progress ([10E](#10e-safe-areas-rotation-platforms)): the code is in; immersive mode and the safe area checked on the Fold7's cover screen; its rotation, fold and split screen are to come; the world under the cutouts is left | `src/kp_app/sdl/kp_app_main.c`, `kp_app_flow.c`, `kp_hud.c`, `tools/native/android_app.sh`, `src/kp_app/ios/Info.plist.in` |
 | 10F | Acceptance: the touch check (`tests/scripts/touch.kps`; before 2026-11-09 `--touch-check DIR`) on macOS, the web, the iOS Simulator and the Fold7; hand play on the Fold7 | in progress ([10F](#10f-acceptance)): the touch check's game part passes on macOS and the iOS Simulator | `tests/scripts/touch.kps`, `tools/ci.sh` |

@@ -827,16 +827,30 @@ void kp_world_upload(KpApp *a)
 			kp_gfx_hd_water(a->gfx, w->hd_water_bytes ? &w->hd_water : NULL);
 		}
 	}
+	w->zoom_rgba = 0;
 	kp_gfx_hd(a->gfx, w->hd_scale != 0 || w->fx);
+}
+
+/* The original's art in index space has no zoom: while the view is zoomed it goes through the RGBA path as the modern
+ * effects' does (its own sheet and frames; the fog smooth, the water still). */
+static void zoom_rgba(KpApp *a, int on)
+{
+	KpAppWorld *w = &a->world;
+	if (on == w->zoom_rgba) return;
+	w->zoom_rgba = on;
+	if (on) kp_gfx_hd_colors(a->gfx, &w->lookups, w->tileset.rgb, a->data.palettes.tminimap, a->data.palettes.tminimap_size);
+	kp_gfx_hd(a->gfx, on);
 }
 
 KpRect kp_world_view(const KpApp *a)
 {
 	KpRect v;
+	int32_t w, h;
 	v.left = (int32_t)a->flow.view.cam_x;
 	v.top = (int32_t)a->flow.view.cam_y;
-	v.right = (int32_t)a->flow.view.cam_x + a->flow.screen.world_w;
-	v.bottom = (int32_t)a->flow.view.cam_y + a->flow.screen.world_h;
+	kp_flow_view_size(&a->flow, kp_flow_zoom(&a->flow), &w, &h);
+	v.right = v.left + w;
+	v.bottom = v.top + h;
 	return v;
 }
 
@@ -995,10 +1009,12 @@ void kp_world_draw(KpApp *a)
 	f.world_h = a->flow.screen.world_h;
 	f.cam_x = a->flow.view.cam_x;
 	f.cam_y = a->flow.view.cam_y;
+	f.zoom = kp_flow_zoom(&a->flow);
+	if (a->world.active && !a->world.hd_scale && !a->world.fx) zoom_rgba(a, f.zoom != 1);
 	f.plan = a->world.active ? &a->world.data.plan : NULL;
 	f.world_only = a->flags.world_only;
 	f.time = a->world.active && (a->world.hd_scale || a->world.fx) ? kp_app_now(a) - a->world.hd_clock : 0;
-	if (a->world.active && a->world.fx) { /* the original's art at the whole screen scale, KP_FX_SCALE_MAX at most */
+	if (a->world.active && (a->world.fx || a->world.zoom_rgba)) { /* the original's art at the whole screen scale, KP_FX_SCALE_MAX at most */
 		int32_t s = (int32_t)(a->flow.screen.scale + 1e-6);
 		kp_gfx_effects(a->gfx, s < 1 ? 1 : s > KP_FX_SCALE_MAX ? KP_FX_SCALE_MAX : s, fx_smooth(a), fx_water(a));
 	} else {

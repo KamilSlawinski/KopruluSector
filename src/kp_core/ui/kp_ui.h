@@ -1575,6 +1575,10 @@ struct KpUi {
 	/* The game view in pixels: the original's 640 x 400 (0x666430, the screen above the console); a wider layout's view
 	 * keeps that height and widens (plan section 2a; kp_ui_set_view) */
 	int32_t view_w, view_h;
+	/* a zoomed game view (ADR 0014 point 5, kp_ui_set_view_zoom): the canvas's pixels a map pixel (0: 1), and the
+	 * view's width on the canvas (0: view_w), which the text lines keep to */
+	double view_zoom;
+	int32_t canvas_view_w;
 	uint8_t cpu_throttle;            /* 0x6aaa64 */
 	struct KpUiOptionsBlock options_snapshot; /* the open options dialog's (+0x26) */
 	uint8_t options_pending;         /* ours: the open options dialog has no answer yet; closed so, it is put back */
@@ -2169,6 +2173,15 @@ void kp_ui_cursor_animate(KpUi *ui);
  * the placement's footprint as the preview shows it now). Reads only. */
 enum { KP_UI_TOUCH_PANEL, KP_UI_TOUCH_SELECT, KP_UI_TOUCH_ORDER, KP_UI_TOUCH_AIM, KP_UI_TOUCH_PLACE, KP_UI_TOUCH_GHOST };
 int kp_ui_touch_target(KpUi *ui, int32_t x, int32_t y);
+/* The double tap's order (ADR 0014 point 3; not the original's), Shift not held: whether the game view's point (x, y)
+ * is open ground (no unit, no fogged building) where the selection's Attack button would attack-move, or, for a card
+ * with no such Attack, any point an order goes to where its Psi Storm button would cast; arm: that button pressed too,
+ * so that the next left click there gives the order (0 when it refused: no energy). */
+int kp_ui_double_order(KpUi *ui, int arm, int32_t x, int32_t y);
+/* The long press's group (ADR 0014 point 3; not the original's): the player's unit at the game view's point (x, y)
+ * recalls the first control group that holds it, in the keys' order 1..9, 0, as its digit does; 0 when no unit of the
+ * player's is there or no group holds it. */
+int kp_ui_select_group_at(KpUi *ui, int32_t x, int32_t y);
 /* The touch pad (phase 10, ADR 0014 point 4; ours, not the original's): a column of buttons drawn into s (index 0
  * where no button is) in the game's font, with the outline of the tooltip's box and a fill of the translucent dialogs'
  * blend colour (kp_ui_canvas_translucent); buttons[0..count) top first (KP_UI_PAD_*: a group 0..9, Shift, the groups'
@@ -2556,6 +2569,10 @@ void kp_ui_draw_progress(KpUi *ui, KpUiControl *c, int32_t x, int32_t y, const i
 void kp_ui_card_refresh(KpUi *ui);
 void kp_ui_card_modes(KpUi *ui); /* ComputeCommandCardModes 0x4a18d0 */
 void kp_ui_card_override(KpUi *ui, uint16_t set);
+/* The action's address of the card's enabled Attack button whose ground order is the attack-move (BtnAttack 0x47c310,
+ * the Carrier's 0x47c3f0, the Reaver's 0x47c610), 0 none; whether the card has an enabled button of the spell tech. */
+uint32_t kp_ui_card_attack(const KpUi *ui);
+int kp_ui_card_spell(const KpUi *ui, uint16_t tech);
 /* UpdateCommandTooltip 0x4a1240 for the card's control c (-1 none) and HideCommandTooltip 0x4a0ef0. */
 void kp_ui_card_tooltip(KpUi *ui, int32_t c);
 void kp_ui_card_hide_tooltip(KpUi *ui);
@@ -2634,6 +2651,9 @@ void kp_ui_set_screen(KpUi *ui, int32_t x, int32_t y);
 /* The game view's size in pixels (default 640 x 400): the view rectangle of the cursor's choice, the placement, the units on
  * screen, the scroll's limits, the minimap's rectangle and the sounds' distance. */
 void kp_ui_set_view(KpUi *ui, int32_t w, int32_t h);
+/* The game view zoomed: w x h canvas pixels that show w / zoom x h / zoom map pixels, which are the view's (kp_ui_set_view);
+ * the view's drawings on the canvas (kp_ui_canvas_game_view) are scaled by it. */
+void kp_ui_set_view_zoom(KpUi *ui, int32_t w, int32_t h, double zoom);
 /* SetScreenPosition 0x40b450: the view's top-left clamped to the map and aligned to 8 pixels, unless the camera pan
  * holds it; camera_moved when it changed. */
 void kp_ui_set_screen_position(KpUi *ui, int32_t x, int32_t y);
